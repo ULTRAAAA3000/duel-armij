@@ -23,7 +23,7 @@ const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],se
  on(m){
   if(m.t==='err'){const t=tr('e_'+(m.c||'bad'));Net.want=false;const w=Net.ws;Net.ws=null;w.close();store.set('net',null);if(G){go('menu');toastMenu(t)}else{setup();Net.say(t)}return}
   if(m.t==='start'){Net.peer=true;me=Net.s=m.s;go('game');G={mode:'net',ranked:m.ranked,seed:m.seed,pool:poolOf(m.seed),round:0,turn:0,p:m.heroes.map((h,i)=>newP(HERO[h]?h:'guard',m.names[i],m.lv&&m.lv[i])),cups:m.cups};nextRound();const o=1-me;banner(tr('fight'),m.names[o]+(m.cups[o]!==null?', '+tr('cupsCh',m.cups[o]):''),2000);return}
-  if(m.t==='cups'){cupsGot(m);const w=Net.ws;Net.ws=null;Net.want=false;if(w)w.close();if(m.me)Acc.set(Acc.tok,m.me);return}
+  if(m.t==='cups'){if(m.me)Acc.set(Acc.tok,m.me);cupsGot(m);const w=Net.ws;Net.ws=null;Net.want=false;if(w)w.close();return}
   if(m.t==='peer'){Net.peer=m.on;if(G&&phase!=='end')banner(tr(m.on?'nPeerOn':'nPeerOff'),m.on?'':tr('nPeerW'),1800);return}
   if(m.t==='left'){if(G&&phase!=='end'){endMatch('left')}return}
   if(m.t==='fight'){Net.fight(m);return}
