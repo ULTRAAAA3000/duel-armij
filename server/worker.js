@@ -1,7 +1,7 @@
 // Сервер «Antarctic»: раздаёт игру, соединяет соперников, хранит аккаунты и рейтинг.
 import {DurableObject} from 'cloudflare:workers';
 import {GEMS,progNew,progOwn,progOpen,progUp,progWorth,LV0} from './prog.mjs'; // создаёт build.js из game/prog.js
-const json=o=>JSON.stringify(o),V=5,DAY=864e5;
+const json=o=>JSON.stringify(o),V=6,DAY=864e5;
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'content-type,authorization','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400'};
 const reply=(o,status=200)=>new Response(json(o),{status,headers:{...CORS,'content-type':'application/json','cache-control':'no-store'}});
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),enc=s=>new TextEncoder().encode(s),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc(s))),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));

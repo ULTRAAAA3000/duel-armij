@@ -85,18 +85,31 @@ function move(u,q){const p=P(),o=at(q),ub=!!BL[u.type],ob=o&&!!BL[o.type];if(o==
  if(!ub&&q.f&&!u.f&&!o&&field(p).length>=cap(p))return note(tr('nCap',cap(p)));
  if(o){o.r=u.r;o.c=u.c;if(!ob)o.f=ub?true:u.f}u.r=q.r;u.c=q.c;if(!ub)u.f=q.f;u.pop=T;sel=null;beep(330,.06);changed()}
 function changed(){tipOff();forms();save();ui()}
-const pt=e=>{const b=cv.getBoundingClientRect();return{x:(e.clientX-b.left)/b.width*LW,y:(e.clientY-b.top)/b.height*(LH+TOP)-TOP}};
+const pt=e=>toField(e.clientX,e.clientY);
+/* пальцы на поле: один двигает карту, два приближают */
+const TCH=new Map();let pinch=null,pan=null;
+const two2=()=>{const[a,b]=[...TCH.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))}};
+function touchDown(e){TCH.set(e.pointerId,{x:e.clientX,y:e.clientY});if(TCH.size===2&&!grab){pinch={...two2(),k:Z.k};pan=null;press=false;if(drag&&!drag.buy){drag=null;ui()}tipOff();zGo=null}return!!pinch}
+function touchMove(e){const t=TCH.get(e.pointerId);if(!t)return false;const ox=t.x,oy=t.y;t.x=e.clientX;t.y=e.clientY;
+ if(pinch&&TCH.size>1){const q=two2();Z.x-=(q.x-pinch.x)*DP/S;Z.y-=(q.y-pinch.y)*DP/S;cam();zoomAt(pinch.k*q.d/pinch.d,q.x,q.y);pinch.x=q.x;pinch.y=q.y;return true}
+ if(pan&&pan.id===e.pointerId){if(!pan.on&&Math.hypot(t.x-pan.x,t.y-pan.y)<7)return false;if(!pan.on){pan.on=true;tipOff()}Z.x-=(t.x-ox)*DP/S;Z.y-=(t.y-oy)*DP/S;cam();return true}return!!pinch}
+function touchUp(e){TCH.delete(e.pointerId);if(pan&&pan.id===e.pointerId)pan=null;const was=!!pinch;if(!TCH.size)pinch=null;return was}
+cv.addEventListener('wheel',e=>{e.preventDefault();tipOff();zGo=null;zoomAt(Z.k*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+$('zIn').onclick=()=>zoomTo((zGo||Z.k)*1.5);$('zOut').onclick=()=>zoomTo((zGo||Z.k)/1.5);
+/* тащим бойца к краю приближенной карты: карта едет следом */
+let edge=null;function edgePan(dt){if(!edge||!drag||!drag.mv||Z.k<=1.01)return;const b=cv.getBoundingClientRect(),m=34,sp=v=>v<m?-1+Math.max(0,v)/m:0,l=edge.x-b.left,r=b.right-edge.x,t=edge.y-b.top,d=b.bottom-edge.y;if(l<0||r<0||t<0||d<0)return;const vx=sp(l)-sp(r),vy1=sp(t)-sp(d);if(!vx&&!vy1)return;Z.x+=vx*dt*190/Z.k;Z.y+=vy1*dt*190/Z.k;cam();const q=toField(edge.x,edge.y-(drag.buy?edge.lift*S/DP:0));drag.x=q.x;drag.y=q.y}
 const aimAt=q=>{ap={x:clamp(q.x,8,GW-8),y:clamp(q.y,20,YB-5)}};let press=false;
-cv.addEventListener('pointerdown',e=>{if(!G)return;tipOff();const q=pt(e);
+cv.addEventListener('pointerdown',e=>{if(!G)return;tipOff();if(touchDown(e))return;const q=pt(e);
  if(phase==='fight'&&aim){aimAt(q);press=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
- if(phase!=='prep')return;const s=slot(q.x,q.y),u=at(s);
+ const hold=()=>{pan={id:e.pointerId,x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}};
+ if(phase!=='prep')return hold();const s=slot(q.x,q.y),u=at(s);
  if(sel&&s&&!u){move(sel,s);return}
- if(u){drag={u,b:!!BL[u.type],x:q.x,y:q.y,sx:q.x,sy:q.y,mv:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}else{sel=null;ui();if(e.pointerType!=='mouse')tipField(q)}});
-cv.addEventListener('pointermove',e=>{const q=pt(e);if(aim)aimAt(q);if(e.pointerType==='mouse'&&!drag&&phase==='prep')tipField(q);if(drag&&!drag.buy){drag.x=q.x;drag.y=q.y;if(Math.hypot(q.x-drag.sx,q.y-drag.sy)>4){drag.mv=true;tipOff()}}});
+ if(u){drag={u,b:!!BL[u.type],x:q.x,y:q.y,sx:q.x,sy:q.y,mv:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}else{sel=null;ui();hold();if(e.pointerType!=='mouse')tipField(q)}});
+cv.addEventListener('pointermove',e=>{if(touchMove(e))return;const q=pt(e);if(aim&&(press||e.pointerType==='mouse'))aimAt(q);if(e.pointerType==='mouse'&&!drag&&phase==='prep')tipField(q);if(drag&&!drag.buy){edge={x:e.clientX,y:e.clientY,lift:0};drag.x=q.x;drag.y=q.y;if(Math.hypot(q.x-drag.sx,q.y-drag.sy)>4){drag.mv=true;tipOff()}}});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')tipOff()});
-cv.addEventListener('pointerup',()=>{if(aim&&press&&phase==='fight'){press=false;const a=aim;aim=null;doCast(a.s,a.k,ap.x,vy(ap.y+6));return}
+cv.addEventListener('pointerup',e=>{edge=null;if(touchUp(e))return;if(aim&&press&&phase==='fight'){press=false;const a=aim;aim=null;doCast(a.s,a.k,ap.x,vy(ap.y+6));return}
  if(!drag||drag.buy)return;const d=drag;drag=null;if(phase!=='prep')return;if(d.mv){const s=slot(d.x,d.y);if(s)move(d.u,s);else ui()}else{sel=sel===d.u?null:d.u;ui()}});
-cv.addEventListener('pointercancel',()=>{if(drag&&!drag.buy)drag=null;press=false});
+cv.addEventListener('pointercancel',e=>{touchUp(e);edge=null;if(drag&&!drag.buy)drag=null;press=false});
 
 /* ---------- Подсказка с характеристиками ---------- */
 let tipU=null,tipK='',tipT=0;
@@ -113,7 +126,7 @@ function tipHtml(type,o={}){
  return`<header><img src="${IMG[type]}" alt=""><div><h3>${uN(type)}${'★'.repeat((o.star||1)-1)}</h3><p>${uD(type)}</p></div></header><ul>${r}</ul>${ft}`}
 /* рядом с тем, на что показали, и всегда целиком на экране */
 function tipAt(a,key,html,side){clearTimeout(tipT);const t=$('tip');if(key===tipK&&t.className)return;tipK=key;t.innerHTML=html;t.className='on';const A=$('app').getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight,g=12;let x,y;
- if(side==='up'){x=a.left+a.width/2-w/2;y=a.top-h-g;if(y<A.top+4)y=a.bottom+g}else{x=side==='right'?cv.getBoundingClientRect().right+g:$('panel').getBoundingClientRect().left-w-g;y=a.top+a.height/2-h/2}
+ if(side==='up'){x=a.left+a.width/2-w/2;y=a.top-h-g;if(y<A.top+4)y=a.bottom+g}else{x=side==='right'?Math.min(toScreen(LW,0).x,cv.getBoundingClientRect().right)+g:$('panel').getBoundingClientRect().left-w-g;y=a.top+a.height/2-h/2}
  t.style.left=clamp(x,A.left+6,Math.max(A.left+6,A.right-w-6))-A.left+'px';t.style.top=clamp(y,A.top+6,Math.max(A.top+6,A.bottom-h-6))-A.top+'px'}
 const wide=()=>innerWidth>=innerHeight;
 function shopTip(b){if(!b||b.classList.contains('sold')||!G||phase!=='prep')return;const p=P();let t,foot='';if(b.dataset.i){t=p.shop[+b.dataset.i];if(!t)return;const k=p.units.filter(u=>u.type===t&&u.star===1).length;if(k)foot=`<p class="y">${k>1?tr('tStarNow'):tr('tHave',k)}</p>`}else t=b.dataset.b;
@@ -122,7 +135,7 @@ function shopTip(b){if(!b||b.classList.contains('sold')||!G||phase!=='prep')retu
 function tipField(q){const s=slot(q.x,q.y);let u=at(s),foe=false,x,y;if(u){const c=u.f===false?{x:bx(u.c),y:UY}:pc(u.r,u.c);x=c.x;y=c.y}
  else{const L=G.p[1-me].last,spy=P().hero==='spy';u=L.find(v=>{const c=cell(1,v.r,v.c);return Math.abs(q.x-c.x)<11&&q.y>c.y-17&&q.y<c.y+3&&(v.type!=='trap'||spy)});if(u){foe=true;const c=cell(1,u.r,u.c);x=c.x;y=c.y}}
  cv.style.cursor=u&&!foe?'grab':'';if(!u){if(tipK)tipOff();return}
- const b=cv.getBoundingClientRect(),X=v=>b.left+v/LW*b.width,Y=v=>b.top+(v+TOP)/(LH+TOP)*b.height,l=X(x-11),r=X(x+11),t=Y(y-17),d=Y(y+3),fs=foe?[]:cur.filter(f=>f.on.includes(u)).map(f=>f.k);
+ const X=v=>toScreen(v,0).x,Y=v=>toScreen(0,v).y,l=X(x-11),r=X(x+11),t=Y(y-17),d=Y(y+3),fs=foe?[]:cur.filter(f=>f.on.includes(u)).map(f=>f.k);
  let foot=foe?`<p class="r">${tr('tShadow')}</p>`:u.type==='decoy'?`<p class="y">${tr('looks',uN(u.as))}</p>`:BL[u.type]&&u.type!=='trap'?`<p class="y">${u.hp>0?tr('durab',Math.round(u.hp*100)):tr('ruined')}</p>`:'';
  tipU=foe?null:u;tipAt({left:l,right:r,top:t,bottom:d,width:r-l,height:d-t},(foe?'f':'m')+(u.id||u.r+'.'+u.c)+u.type+fs,tipHtml(u.type,{star:u.star,foe,fs,foot}),wide()?'right':'up')}
 
@@ -136,13 +149,13 @@ $('shop').addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&!(e.rela
 $('shop').addEventListener('pointerdown',e=>{const b=shopB(e);skipClick=0;if(!b||phase!=='prep'||P().offer||grab||e.button)return;const i=b.dataset.i?+b.dataset.i:-1,t=i>=0?P().shop[i]:b.dataset.b;
  grab={id:e.pointerId,b,i,t,x:e.clientX,y:e.clientY,on:false};if(e.pointerType!=='mouse')grab.hold=setTimeout(()=>{if(grab&&!grab.on){shopTip(b);skipClick=1;buzz(12)}},330)});
 function dragTo(e){const g=grab,q=pt(e),r=cv.getBoundingClientRect(),out=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom,lift=e.pointerType==='mouse'?0:14;
- drag.x=q.x;drag.y=q.y-lift;drag.out=out;const h=$('ghost'),A=$('app').getBoundingClientRect();h.hidden=!out;h.style.left=e.clientX-A.left+'px';h.style.top=e.clientY-A.top-lift*2+'px'}
-function grabEnd(){if(!grab)return;clearTimeout(grab.hold);grab.b.classList.remove('lift');grab=null;if(drag&&drag.buy)drag=null;$('ghost').hidden=true;document.body.classList.remove('drg')}
+ edge={x:e.clientX,y:e.clientY,lift};drag.x=q.x;drag.y=q.y-lift;drag.out=out;const h=$('ghost'),A=$('app').getBoundingClientRect();h.hidden=!out;h.style.left=e.clientX-A.left+'px';h.style.top=e.clientY-A.top-lift*2+'px'}
+function grabEnd(){if(!grab)return;clearTimeout(grab.hold);grab.b.classList.remove('lift');grab=null;if(drag&&drag.buy)drag=null;edge=null;$('ghost').hidden=true;document.body.classList.remove('drg')}
 addEventListener('pointermove',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(phase!=='prep')return grabEnd();
  if(!g.on){if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;clearTimeout(g.hold);skipClick=1;tipOff();const p=P(),c=g.i>=0?ucost(p,g.t):BL[g.t].cost;if(p.gold<c){grabEnd();skipClick=1;return note(tr('nGold'))}
   g.on=true;sel=null;g.b.classList.add('lift');document.body.classList.add('drg');$('ghost').src=IMG[g.t];const b=!!BL[g.t];drag={buy:1,b,mv:true,u:{type:g.t,star:1,hp:1,as:G.pool[0]}};beep(520,.05,'square',.04,700)}
  dragTo(e)});
-addEventListener('pointerup',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(!g.on){clearTimeout(g.hold);grab=null;if(e.pointerType!=='mouse')tipOff();return}
+addEventListener('pointerup',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(!g.on){clearTimeout(g.hold);grab=null;if(e.pointerType!=='mouse'){tipOff();/* сразу после жеста на карте браузер может не прислать click, поэтому покупаем здесь */if(!skipClick){skipClick=1;g.i>=0?doBuy(g.i):doBuild(g.t)}}return}
  dragTo(e);const q=drag.out?null:slot(drag.x,drag.y),miss=!drag.out;grabEnd();if(phase!=='prep')return;if(q)g.i>=0?doBuy(g.i,q):doBuild(g.t,q);else if(miss)note(tr('nHere'))});
 addEventListener('pointercancel',e=>{if(grab&&e.pointerId===grab.id){grabEnd();tipOff()}});
 function doCast(s,k,x,y){if(isNet())Net.cast(x===undefined?[k]:[k,Math.round(x),Math.round(y)]);else if(!act(s,k,x,y))toast(tr('notNow'));else buzz(k===2?60:20);cntS='';fightUi()}
@@ -184,7 +197,7 @@ let cntS='',enS='';function cnt(){if(!B)return;const duo=G.mode==='duo',n=duo?[G
  let e='';for(const i of duo?[0,1]:[me]){const v=B.en[i],b=$('en'+i);if(b){b.style.transform=`scaleX(${v/100})`;b.parentNode.classList.toggle('full',v>=100);$('ent'+i).textContent=Math.floor(v)}e+=can(i,1)+','+can(i,2)+';'}if(e!==enS){enS=e;fightUi()}}
 $('spells').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)tapSpell(+b.dataset.s,+b.dataset.k)});
 $('shop').onclick=e=>{if(skipClick&&e.detail){skipClick=0;return}const b=e.target.closest('button');if(!b)return;if(b.dataset.i)doBuy(+b.dataset.i);else if(b.dataset.b)doBuild(b.dataset.b)};
-const drop=(u,at)=>{u.fall=T;u.fh=at?12:u.f===false?24:70};
+const drop=(u,at)=>{const c=u.f===false?{x:bx(u.c),y:UY}:pc(u.r,u.c);lookAt(c.x,c.y);u.fall=T;u.fh=at?12:u.f===false?24:70};
 function doBuy(i,at){if(phase!=='prep'||P().offer)return;const p=P(),r=buy(p,i,at);if(!r)return;
  if(typeof r==='string')return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',full:'nFull',cap:'nCap',lost:'nLost',busy:'nBusy'}[r],cap(p)));
  sel=null;if(r.up)r.u.pop=T;else drop(r.u,at);if(r.up){msg=tr('starUp',uN(r.u.type));tune([520,660,880]);if(r.u.f){const q=pc(r.u.r,r.u.c);FXV.burst(q.x,vy(q.y),['#ffc83d','#fff'],24,70)}}else{msg=r.u.f||at?`${uN(r.u.type)}. ${uD(r.u.type)}`:tr('toBench',uN(r.u.type));beep(440,.08,'square',.05,660)}changed()}
@@ -290,5 +303,5 @@ function advance(dt){stepFx(dt*(phase==='fight'&&!isNet()?SET.speed:1));if(!B||(
   while(acc>=TICK&&n<(isNet()?40:14)&&B.win===null){if(isNet()&&!Net.tick())break;step();if(G.mode==='bot')botCast(1,DIFFS.indexOf(G.diff));acc-=TICK;n++}if(acc>.5)acc=.5;
   cnt();hud();if(B.win!==null){aim=null;over+=dt;if(over>.7)finish()}}
  else for(const u of B.u)if(u.hp<=0)u.dead+=dt}
-function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;T+=dt;if($('game').classList.contains('on')){advance(dt);draw()}else if($('menu').classList.contains('on'))drawScene(dt);View.step(dt);Spark.step(dt);requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;T+=dt;if($('game').classList.contains('on')){advance(dt);zoomStep(dt);edgePan(dt);draw()}else if($('menu').classList.contains('on'))drawScene(dt);View.step(dt);Spark.step(dt);requestAnimationFrame(loop)}
 applyLang();go('menu');requestAnimationFrame(loop);
