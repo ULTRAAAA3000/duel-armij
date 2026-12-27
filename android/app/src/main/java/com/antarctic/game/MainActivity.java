@@ -1,4 +1,4 @@
-package com.duelarmij.game;
+package com.antarctic.game;
 
 import android.app.Activity;
 import android.os.Build;

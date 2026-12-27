@@ -1,16 +1,16 @@
 {
-  "name": "duel-armij",
-  "productName": "Duel Armij",
-  "version": "0.2.0",
-  "description": "Дуэль армий",
+  "name": "antarctic",
+  "productName": "Antarctic",
+  "version": "0.2.1",
+  "description": "Antarctic",
   "author": "ULTRAAAA3000",
   "main": "main.js",
   "private": true,
   "devDependencies": {"electron": "45.8.2", "electron-builder": "26.18.0"},
   "build": {
-    "appId": "com.duelarmij.game",
+    "appId": "com.antarctic.game",
     "files": ["main.js", "index.html", "icon.png"],
-    "win": {"target": ["nsis"], "icon": "icon.png", "artifactName": "duel-armij-setup.exe"},
-    "nsis": {"oneClick": true, "shortcutName": "Дуэль армий"}
+    "win": {"target": ["nsis"], "icon": "icon.png", "artifactName": "antarctic-setup.exe"},
+    "nsis": {"oneClick": true, "shortcutName": "Antarctic"}
   }
 }

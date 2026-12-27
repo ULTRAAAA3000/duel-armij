@@ -1,4 +1,4 @@
-// Сервер «Дуэли армий»: раздаёт страницу и соединяет двух игроков в комнате.
+// Сервер «Antarctic»: раздаёт страницу и соединяет двух игроков в комнате.
 import {DurableObject} from 'cloudflare:workers';
 const json=o=>JSON.stringify(o);
 export default{async fetch(req,env){const u=new URL(req.url),m=u.pathname.match(/^\/ws\/room\/([A-Z0-9]{4,12})$/);
