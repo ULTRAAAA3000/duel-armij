@@ -5,8 +5,8 @@ const CW=22,CH=20;
 /* k во сколько раз больше целей у умений, rk радиусы, tl добавка ко времени боя, cap/bcap пределы бойцов и построек по раундам, inc доход, mot разных бойцов для пёстрой компании, own/grab захват клеток всего и за бой */
 const SIZE={
 s:{cols:6,rows:3,cit:2000,shop:5,pool:12,k:1,rk:1,tl:0,first:11,inc:r=>6+Math.min(5,r),cap:r=>Math.min(8,2+r),bcap:r=>Math.min(5,1+Math.ceil(r/2)),rich:7,tax:2,capB:1,bcapB:1,mot:6,own:3,grab:2,half:26,gap:{field:10,river:28,rocks:34,lake:36,canyon:30}},
-m:{cols:9,rows:4,cit:3300,shop:7,pool:14,k:1.6,rk:1.15,tl:5,first:20,inc:r=>11+2*Math.min(5,r),cap:r=>Math.min(16,3+2*r),bcap:r=>Math.min(8,2+r),rich:12,tax:3,capB:2,bcapB:1,mot:8,own:4,grab:3,half:44,gap:{field:24,river:36,rocks:50,lake:54,canyon:40}},
-l:{cols:14,rows:5,cit:7000,shop:10,pool:16,k:2.6,rk:1.35,tl:12,first:36,inc:r=>22+4*Math.min(5,r),cap:r=>Math.min(28,6+4*r),bcap:r=>Math.min(12,3+2*r),rich:22,tax:6,capB:3,bcapB:2,mot:10,own:6,grab:4,half:74,gap:{field:40,river:48,rocks:70,lake:74,canyon:52}}};
+m:{cols:9,rows:4,cit:3300,shop:7,pool:14,k:1.6,rk:1.15,tl:5,first:20,inc:r=>11+2*Math.min(5,r),cap:r=>Math.min(16,3+2*r),bcap:r=>Math.min(8,2+r),rich:12,tax:3,capB:1,bcapB:1,mot:8,own:4,grab:3,half:44,gap:{field:24,river:36,rocks:50,lake:54,canyon:40}},
+l:{cols:14,rows:5,cit:7000,shop:10,pool:16,k:2.6,rk:1.35,tl:12,first:36,inc:r=>22+4*Math.min(5,r),cap:r=>Math.min(28,6+4*r),bcap:r=>Math.min(12,3+2*r),rich:22,tax:6,capB:1,bcapB:2,mot:10,own:6,grab:4,half:74,gap:{field:40,river:48,rocks:70,lake:74,canyon:52}}};
 const SIZES=Object.keys(SIZE),KINDS=['field','river','rocks','lake','canyon'];
 /* текущее поле: COLS×ROWS клеток, GW ширина, CX середина, MID линия посередине, YT..YB где можно стоять, CITY высота цитаделей (своя, чужая) */
 let K=SIZE.s,KIND='field',COLS=6,ROWS=3,BENCH=6,GW=144,CX=72,GAP=10,MID=96,YT=37,YB=155,CITY=[163,29],CITMAX=2000,OBS=[],BLK=[],NAV=null;

@@ -111,7 +111,8 @@ const deal=p=>{p.shop=Array.from({length:K.shop},()=>{const t=pick(G.pool);retur
 function pay(p,extra=0){
  p.gold+=(G.round===1?K.first:K.inc(G.round))+kN(extra)+K.tax*has(p,'tax')+(p.hero==='explorer'?kN(1):p.hero==='dice'?Math.floor(Math.random()*(1+kN(3))):0);
  p.disc=p.blds.some(b=>b.type==='barracks'&&b.hp>0)?2:0;p.free=2*has(p,'roll');
- p.offer=G.round%2===0&&G.round<=8?BOONK.filter(b=>!(has(p,b)&&['cap','bcap','roll'].includes(b))&&!(b==='cit'&&p.hp>CITMAX*.8)).sort(()=>Math.random()-.5).slice(0,3):null;
+ /* лишний боец решает бой сильнее любой другой награды, поэтому он один и достаётся только тому, чья цитадель слабее */
+ p.offer=G.round%2===0&&G.round<=8?BOONK.filter(b=>!(has(p,b)&&['cap','bcap','roll'].includes(b))&&!(b==='cit'&&p.hp>CITMAX*.8)&&!(b==='cap'&&p.hp>=Math.max(...G.p.map(q=>q.hp)))).sort(()=>Math.random()-.5).slice(0,3):null;
  deal(p)}
 function takeBoon(p,b){if(!p.offer||!p.offer.includes(b))return false;p.offer=null;p.boons.push(b);if(b==='rich')p.gold+=K.rich;if(b==='tax')p.gold+=K.tax;if(b==='cit')p.hp=Math.min(CITMAX,p.hp+CITMAX*.2);if(b==='roll')p.free+=2;if(b==='star'){const u=p.units.filter(u=>u.star===1).sort((a,b)=>(b.f?1:0)-(a.f?1:0)||U[b.type].cost-U[a.type].cost)[0];if(u){u.star=2;merge(p)}else p.gold+=5}return true}
 function reroll(p){if(p.free>0)p.free--;else if(p.gold>=1)p.gold--;else return false;deal(p);return true}
