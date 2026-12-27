@@ -190,3 +190,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--gold);background:non
 #start{position:sticky;bottom:0;z-index:1}
 /* приближение карты: кнопки только там, где есть сенсорный экран */
 #zoom{position:absolute;top:8px;right:8px;display:none;gap:8px}#zoom button{width:44px;min-height:42px;height:42px;padding:0;font-size:32px;line-height:1;opacity:.92}#zoom button:disabled{opacity:.45}@media (any-pointer:coarse){#zoom{display:flex}}
+/* комната для игры с другом */
+#picks .riv{background:#0a2140;color:var(--txt);box-shadow:0 0 0 3px var(--line);opacity:.75}#picks .riv.in{opacity:1;animation:pop .35s ease-out}#picks .riv small{color:var(--soft)}#picks .riv .st1{color:var(--gold);font-weight:700}#picks .riv.rdy{box-shadow:0 0 0 3px #37c25a}#picks .riv.rdy .st1{color:#7cf08a}
+.riv .q{width:96px;height:96px;flex:none;display:grid;place-items:center;font-size:62px;font-weight:700;color:#fff;background:linear-gradient(135deg,#9c2a1b,#e0472f);box-shadow:0 0 0 3px var(--line)}.riv:not(.in) .q{background:#174a7c}
+.room{display:grid;gap:6px}.room .rr{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.room .code{font-size:46px;line-height:1;margin-right:auto}.room #nMsg:empty{display:none}.maps button:disabled{opacity:1;filter:none}.maps button:disabled:not([aria-pressed=true]){opacity:.5}
+.maps button:disabled img{opacity:1}#setup #netBox:has(.room){margin:0}.room p.code{margin:0}
