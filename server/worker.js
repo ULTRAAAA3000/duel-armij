@@ -96,7 +96,7 @@ export class Room extends DurableObject{
  /* матч с другом закончился: комната с тем же кодом снова ждёт кнопку */
  async toLobby(){const s=this.s,n=s.tok.length;Object.assign(s,{started:false,ready:false,draft:null,army:[null,null],hp:null,f:null,end:[null,null],res:null,bad:false,done:false,own:Array(n).fill(null),seed:crypto.getRandomValues(new Int32Array(1))[0],at:Date.now()});await this.save();this.lobby()}
  /* игрок вышел из комнаты: она остаётся за вторым, и он становится хозяином */
- async exit(i){const s=this.s;for(const o of this.socks(i))o.serializeAttachment(null);if(s.tok.length<2)return this.wipe();for(const k of['tok','heroes','names','cups','who'])s[k].splice(i,1);if(i===0)for(const o of this.socks(1))o.serializeAttachment({i:0});return this.toLobby()}
+ async exit(i){const s=this.s;for(const o of this.socks(i))o.serializeAttachment(null);/* вышли все: код ещё час действует, по нему можно войти снова */for(const k of['tok','heroes','names','cups','who'])s[k].splice(i,1);if(i===0)for(const o of this.socks(1))o.serializeAttachment({i:0});return this.toLobby()}
  lobby(){const s=this.s,d=s.draft;for(const i of[0,1])this.to(i,{ban:!!s.ban,draft:d?{step:d.step,seed:s.seed,done:(d.step===1?d.b:d.p).map(x=>!!x),my:d.step===1?d.b[i]:d.p[i],bans:d.bans}:null,t:'lobby',s:i,names:s.names,cups:s.cups,size:s.size,map:s.map,ready:s.ready,here:[0,1].map(k=>this.socks(k).length>0)})}
  begin(i){const s=this.s;return{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,friend:!this.rs,lv:s.lv,size:s.size,map:s.map,ban:s.draft?s.draft.bans.u:[]}}
  async launch(){const s=this.s,u=this.rs&&this.rs.uids;s.started=true;s.at=Date.now();s.ranked=!!u&&(u[0]===s.who[0]&&u[1]===s.who[1]||u[1]===s.who[0]&&u[0]===s.who[1]);
@@ -107,18 +107,19 @@ export class Room extends DurableObject{
   const err=c=>{w.send(json({t:'err',c,m:'Обнови игру: вышла новая версия.'}));w.close(1000)};
   if(m.t==='hello'){
    if(m.v!==V)return err('old');const tok=String(m.tok||'').slice(0,64),hero=String(m.hero||'').slice(0,20);if(tok.length<8)return err('bad');
+   if(m.how==='join'&&this.s&&!this.rs&&!this.s.started&&this.s.tok.includes(tok))m.how='back'; /* обновил страницу и вводит код своей комнаты */
    if(m.how==='back'){const i=this.s?this.s.tok.indexOf(tok):-1;if(i<0)return err('gone');for(const o of this.socks(i))o.close(1000);w.serializeAttachment({i});
     if(!this.s.started)return this.lobby();if(!m.g)w.send(json(this.begin(i))); /* бой начался, пока связи не было */
     w.send(json({t:'sync',f:this.s.f||null}));this.to(1-i,{t:'peer',on:true});if(!this.socks(1-i).length)w.send(json({t:'peer',on:false}));return}
    const u=m.acc?await rank(this.env).who(m.acc):null,uid=u?u.uid:null,name=u?u.name:(/^Guest\d{1,6}$/.test(m.name)?m.name:'Guest'),cups=u?u.cups:null,h=u?u.h:null;
    if(this.s){const s=this.s,old=Date.now()-s.at>36e5;
-    if(old||this.rs&&!s.started&&!this.socks(0).length){const rs=this.rs;await this.wipe();this.rs=rs}
+    if(old||m.how==='new'&&!s.tok.length||this.rs&&!s.started&&!this.socks(0).length){const rs=this.rs;await this.wipe();this.rs=rs}
     else if(s.started)return err('busy');else if(m.how==='new')return err('taken');
     else if(s.tok.length===2){if(this.socks(1).length)return err('busy');this.drop()}}
    if(!this.s){if(m.how==='join')return err('none');this.s={tok:[tok],heroes:[hero],names:[name],cups:[cups],who:[uid],own:[h],at:Date.now(),seed:crypto.getRandomValues(new Int32Array(1))[0],army:[null,null],hp:null,f:null,end:[null,null],started:false,ready:false,size:'m',map:'rand'};
     if(!this.rs)this.pickMap(m); /* в рейтинге всегда средняя карта и случайный вид */
     w.serializeAttachment({i:0});await this.save();await this.ctx.storage.setAlarm(Date.now()+36e5);if(!this.rs)this.lobby();return}
-   const s=this.s;s.tok.push(tok);s.heroes.push(hero);s.names.push(name);s.cups.push(cups);s.who.push(uid);s.own.push(h);s.at=Date.now();s.ready=false;w.serializeAttachment({i:1});
+   const s=this.s;s.tok.push(tok);s.heroes.push(hero);s.names.push(name);s.cups.push(cups);s.who.push(uid);s.own.push(h);s.at=Date.now();s.ready=false;w.serializeAttachment({i:s.tok.length-1});
    if(this.rs)return this.launch();await this.save();return this.lobby()}
   const a=w.deserializeAttachment(),s=this.s;if(!a||!s)return;const i=a.i,f=s.f;
   /* комната до боя: хозяин меняет карту и начинает, гость говорит, что готов. Герой соперника никому не показывается */
