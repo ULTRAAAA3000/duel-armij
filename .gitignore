@@ -1,0 +1,9 @@
+node_modules
+dist
+server/public
+.wrangler
+android/app/src/main/assets
+android/.gradle
+android/**/build
+desktop/index.html
+desktop/dist

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Дуэль армий</title>
+<meta name="claude:search" content="Пиксельная стратегия про две крепости. Игрок строит башни, стены и ловушки, нанимает бойцов, ставит обманки и рушит чужую цитадель. Бойцы дерутся сами, у 18 героев свои умения. Против бота или вдвоём на одном устройстве. Pixel art auto battler, tower defense, похоже на автошахматы.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<style>
+@@CSS@@
+</style>
+</head>
+<body>
+<div id="app">
+ <section class="scr on" id="menu"><canvas id="scene"></canvas>
+  <div class="in"><h1>Дуэль<br>армий</h1>
+  <nav>
+   <button id="mCont" class="hot" hidden>Продолжить матч</button>
+   <button id="mBot" class="hot">Против ботов</button>
+   <button id="mDuo">Вдвоём на одном устройстве</button>
+   <button id="mNet">По сети</button>
+   <div class="two"><button id="mUnits">Справка</button><button id="mSnd">Звук: да</button></div>
+  </nav></div>
+ </section>
+ <section class="scr page" id="setup">
+  <div class="top"><button id="setBack">Назад</button><h2 id="setT"></h2></div>
+  <div id="heroBig"></div>
+  <div class="heroes" id="heroes"></div>
+  <div id="botBox"><h2>Насколько силён бот</h2><div class="seg" id="diffs"></div><p class="note" id="diffTxt"></p></div>
+  <div id="netBox"></div>
+  <button class="hot" id="start" style="font-size:27px;min-height:56px">Начать матч</button>
+ </section>
+ <section class="scr page" id="codex">
+  <div class="top"><button data-to="menu">Назад</button><h2>Справка</h2></div>
+  <p class="note">Разрушь цитадель врага раньше, чем он твою. Когда у одной стороны кончились бойцы, у другой есть 6 секунд на осаду. Три одинаковых бойца объединяются в одного со звездой: он почти вдвое крепче и бьёт почти вдвое сильнее.</p>
+  <div class="units" id="units"></div>
+ </section>
+ <section class="scr" id="game">
+  <div id="hud">
+   <div class="pl"><img id="hi0" alt=""><div><span><em id="hn0" style="font-style:normal"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
+   <button id="mid" aria-label="Выйти в меню"><span id="rnd"></span><b>в меню</b></button>
+   <div class="pl foe"><img id="hi1" alt=""><div><span><em id="hn1" style="font-style:normal"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas><div id="ban" role="status"></div></div>
+  <div id="panel" class="prep">
+   <div id="info"></div>
+   <div id="prep"><div id="shop"></div>
+    <div class="row"><span id="gold"></span><button id="tab">Постройки</button><button id="roll" aria-label="Обновить бойцов за 1 монету">Обновить<i class="coin" style="margin-left:6px"></i>1</button><button id="go" class="hot">В бой!</button></div></div>
+   <div id="fightp"><div id="spells"></div><div class="frow"><div id="cnt"></div><button id="spd"></button></div></div>
+  </div>
+ </section>
+ <div id="hand"></div><div id="end"></div>
+</div>
+<script>
+@@JS@@
+</script>
+</body>
+</html>

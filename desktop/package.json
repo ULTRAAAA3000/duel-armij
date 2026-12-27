@@ -1,0 +1,16 @@
+{
+  "name": "duel-armij",
+  "productName": "Duel Armij",
+  "version": "0.2.0",
+  "description": "Дуэль армий",
+  "author": "ULTRAAAA3000",
+  "main": "main.js",
+  "private": true,
+  "devDependencies": {"electron": "45.8.2", "electron-builder": "26.18.0"},
+  "build": {
+    "appId": "com.duelarmij.game",
+    "files": ["main.js", "index.html", "icon.png"],
+    "win": {"target": ["nsis"], "icon": "icon.png", "artifactName": "duel-armij-setup.exe"},
+    "nsis": {"oneClick": true, "shortcutName": "Дуэль армий"}
+  }
+}
