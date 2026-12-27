@@ -12,6 +12,8 @@
 Без сети: `node build.js none`.
 Новое в 5.0: `solo.js` загрузочный экран, вкладка «Режимы», экспедиция и база (экраны); `exp.js` правила похода и боссы; `prog.js` ещё и ядра льда с базой; `clash.js` столкновение героев перед боем; `skin.css` и `skin.js` оформление и рамки; `i18n2.js` тексты; `lines.js` реплики героев, `voice.js` их проигрывание, `voice/*.json` готовые записи.
 
+Новое в 5.1: `draft.js` правила драфта (раздача из seed, выбор бота, замена бойца), `dft.js` его экран; `pole.js` рисунки и вымпелы «Полюса», а правила точек лежат в `engine.js` (`poleStep`, `botFlags`) и `maps.js` (вид `pole`). Проверка: `node game/sim.js pole 60 none:norm m`, `draft 60 norm:hard m`, `fair 13 - m`, `pow 200 thief m`.
+
 Голоса сделаны моделью Supertonic 3 (лицензия MIT): `voice/make.py` озвучивает `lines.js`, `node voice/pack.js` собирает записи в `game/voice/`. Нужно только при смене реплик. В APK и exe голоса лежат внутри, сайт грузит их отдельным файлом.
 
 Проверить баланс: `node game/sim.js match 40` (ещё `heroes`, `units`, `orders`, `blds`, `boons`, `exp 24 1 m`, `allin 20 - l`; дальше размер `s|m|l` и вид карты).

@@ -14,7 +14,7 @@ rider:{cost:3,row:1,hp:425,atk:34,cd:1,rng:17,spd:52},
 sapper:{cost:2,row:1,hp:510,atk:34,cd:1,rng:17,spd:36},
 bomber:{cost:2,row:1,hp:410,atk:10,cd:1,rng:17,spd:62},
 drummer:{cost:3,row:1,hp:260,atk:15,cd:1.1,rng:52,spd:24},
-thief:{cost:2,row:1,hp:330,atk:32,cd:.8,rng:17,spd:44},
+thief:{cost:3,row:1,hp:290,atk:28,cd:.8,rng:17,spd:44},
 archer:{cost:2,row:2,hp:102,atk:10.4,cd:1,rng:80,spd:24},
 mage:{cost:3,row:2,hp:120,atk:12.6,cd:1.3,rng:66,spd:22},
 healer:{cost:2,row:2,hp:155,atk:11,cd:1.2,rng:64,spd:24},
@@ -50,12 +50,12 @@ gladi:{cost:3,row:0,hp:320,atk:22,cd:1.05,rng:17,spd:30},
 snowball:{cost:3,row:0,hp:330,atk:20,cd:1.1,rng:17,spd:25},
 jarl:{cost:4,row:0,hp:380,atk:26,cd:1.1,rng:17,spd:28},
 crab:{cost:3,row:0,hp:375,atk:23,cd:1.1,rng:17,spd:24},
-wolf:{cost:2,row:1,hp:410,atk:29,cd:.85,rng:17,spd:50},
+wolf:{cost:2,row:1,hp:365,atk:28,cd:.85,rng:17,spd:50},
 harpy:{cost:3,row:1,hp:430,atk:36,cd:.9,rng:17,spd:48},
 lantern:{cost:3,row:1,hp:620,atk:27,cd:1.1,rng:17,spd:24},
 rocket:{cost:4,row:1,hp:300,atk:24,cd:1,rng:17,spd:36},
 were:{cost:4,row:1,hp:375,atk:26,cd:.95,rng:17,spd:36},
-hedge:{cost:2,row:1,hp:580,atk:25,cd:1,rng:17,spd:32},
+hedge:{cost:2,row:1,hp:440,atk:22,cd:1,rng:17,spd:32},
 slinger:{cost:2,row:2,hp:138,atk:12,cd:1,rng:70,spd:26},
 sniper:{cost:4,row:2,hp:88,atk:30,cd:2.8,rng:112,spd:18},
 herbal:{cost:3,row:2,hp:200,atk:16,cd:1.2,rng:62,spd:23},
@@ -326,7 +326,7 @@ function hurt(v,d,src,big){
  if(v.hp<=0){v.hp=0;v.dead=.001;FXV.burst(v.x,v.y,v.bld?['#a9cfe6','#6fa3c7','#fff']:['#fff','#1c1420',v.side?'#e8492f':'#3f86ee'],v.bld?18:12);FXV.snd('die');
   if(!v.bld){B.kills[foe]++;gain(foe,U[v.type].hid?2:B.hero[foe]==='necro'?10:6);
    if(v.type==='bomber'&&!v.done)blow(v);if(v.boss){boom(v.x,v.y,46,60,v.side,1,ICE);FXV.shake()}
-   if(src&&src.type==='thief'&&B.loot[src.side]<kN(2)){B.loot[src.side]++;FXV.say(src.x,src.y,'+1','#ffc83d',true)}
+   if(src&&src.type==='thief'&&B.loot[src.side]<kN(1)){B.loot[src.side]++;FXV.say(src.x,src.y,'+1','#ffc83d',true)}
    if(v.type==='conq'&&!v.ill&&!v.charm&&(v.side?v.y>MID-2:v.y<MID-6)){B.grab[v.side]+=v.star;FXV.ring(v.x,v.y,16,'#ffc83d');FXV.snd('cast')}
    if(v.type==='spirit'&&!v.ill&&!v.up)for(const i of[-1,1])summon('ghost',v.side,v.x+i*9,v.y,v.m*.5,{star:1,ill:1,life:9});
    if(v.type==='icekn'){for(const w of inR(v.x,v.y,20,foe))if(!w.bld)frz(w,1.1);FXV.ring(v.x,v.y,20,'#bfeaff')}
