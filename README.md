@@ -2,13 +2,17 @@
 
 Пиксельная стратегия: строишь крепость, нанимаешь бойцов, обманываешь врага и рушишь его цитадель. Против бота, вдвоём на одном устройстве и по сети.
 
-- `game/`: сама игра. `engine.js` правила и бой, `art.js` спрайты, `ui.js` экраны, `net.js` сеть.
-- `server/worker.js`, `wrangler.jsonc`: сервер для Cloudflare Workers. Он раздаёт игру и соединяет игроков.
+- `game/`: сама игра. `engine.js` правила и бой, `i18n.js` все тексты (английский и русский), `art.js` спрайты и логотип, `hero3d.js` герои из кубиков, `draw.js` поле боя, `sound.js` настройки и звук, `ui.js` экраны, `net.js` сеть, `acc.js` аккаунт и рейтинг.
+- `tools/portraits.js`: снимает портреты героев и иконки с 3D-моделей. Запускать после правки `hero3d.js`.
+- `server/worker.js`, `wrangler.jsonc`: сервер для Cloudflare Workers. Он раздаёт игру, подбирает соперников и хранит аккаунты, кубки и таблицу. Пароли хранятся только в виде хеша с солью.
 - `android/`, `desktop/`: оболочки для APK и Windows.
 - `server.txt`: адрес сервера для APK и exe, например `https://antarctic.mrcru96.workers.dev`.
 
 Собрать страницу: `node build.js`, результат в `dist/index.html`.
-Проверить баланс: `node game/sim.js match 40` (ещё `heroes`, `units`).
+Без сети: `node build.js none`.
+Проверить баланс: `node game/sim.js match 40` (ещё `heroes`, `units`, `orders`, `blds`, `boons`).
 APK и exe собираются сами после каждого изменения в `main`: вкладка Actions, последний запуск, раздел Artifacts.
 
 `android/test.keystore` годится только для пробных сборок. Для Play Маркета нужен отдельный ключ вне репозитория.
+
+Вход через Google пока заглушка: кнопка есть в `game/acc.js` (`aGoo`), серверной части ещё нет.

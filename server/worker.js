@@ -33,7 +33,7 @@ export class Rank extends DurableObject{
  tell(){if(this.soon)return;this.soon=true;setTimeout(()=>{this.soon=false;const m=json({t:'top',top:this.top()});for(const w of this.ctx.getWebSockets())try{w.send(m)}catch(e){}},700)}
  change(id,d,won){this.sql.exec('UPDATE users SET cups=MAX(0,cups+?),wins=wins+?,losses=losses+? WHERE id=?',d,won===1?1:0,won===0?1:0,id);this.tell();return this.one('SELECT * FROM users WHERE id=?',id)}
  async api(path,b,tok,ip){const L=String(b.login||'').trim(),P=String(b.pass||''),key=L.toLowerCase();
-  if(path==='register'){if(!/^[\p{L}\p{N}_]{3,16}$/u.test(L)||/^guest\d*$/i.test(L))return{err:'login'};if(P.length<8||P.length>100)return{err:'pass'};if(!this.limit('r'+ip,8,DAY/24))return{err:'many'};
+  if(path==='register'){if(!/^[\p{L}\p{N}_]{3,16}$/u.test(L)||/^guest\d*$/i.test(L))return{err:'login'};if(P.length<8||P.length>100)return{err:'pass'};if(!this.limit('r'+ip,20,DAY/24))return{err:'many'};
    if(this.one('SELECT id FROM users WHERE lkey=?',key))return{err:'taken'};const salt=rand(16),h=await this.hash(P,salt);if(this.one('SELECT id FROM users WHERE lkey=?',key))return{err:'taken'};
    this.sql.exec('INSERT INTO users(name,lkey,salt,hash,made) VALUES(?,?,?,?,?)',L,key,salt,h,Date.now());const u=this.one('SELECT * FROM users WHERE lkey=?',key);return{tok:await this.session(u.id),me:this.view(u)}}
   if(path==='login'){if(!this.limit('i'+ip,30,6e5)||!this.limit('l'+key.slice(0,32)+ip,8,6e5))return{err:'many'};const u=this.one('SELECT * FROM users WHERE lkey=?',key),h=await this.hash(P.slice(0,100),u?u.salt:'none');if(!u||h!==u.hash)return{err:'wrong'};
