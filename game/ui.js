@@ -246,7 +246,7 @@ let banSel=!!store.get('ban',false);const Dr={key:'',h:null,u:[],at:null};
 /* описание для запретов и выбора: героя целиком, бойца с характеристиками */
 const drInfo=(k,t)=>k==='h'?`<img src="${PORT[t][0]}" alt=""><p><b>${hT(t,0)}.</b> ${hT(t,1)}<br><b>${hT(t,2)}.</b> ${hT(t,3)}<br><b>${hT(t,4)}.</b> ${hT(t,5)}</p>`:`<img src="${IMG[t]}" alt=""><p><b>${uN(t)}.</b> ${uD(t)}<br>${tr('cost',U[t].cost,U[t].hp,U[t].atk)}</p>`;
 const heroTip=h=>`<header><img src="${PORT[h][0]}" alt=""><div><h3>${hT(h,0)}</h3><p>${hT(h,1)}</p></div></header>${[1,2].map(k=>`<p class="ht"><small>${tr(k===1?'skill':'ult')}, ${ECOST[k]} ${tr('energy')}</small><b>${hT(h,k*2)}</b>${hT(h,k*2+1)}</p>`).join('')}`;
-function drTip(q){const t=q.dataset.u,h=q.dataset.h;tipAt(q.getBoundingClientRect(),'d'+(t||h),t?tipHtml(t,{foe:true,foot:`<p class="y">${coin(U[t].cost)}</p>`}):heroTip(h),'up')}
+function drTip(q){const t=q.dataset.u,h=q.dataset.h;tipAt(q.getBoundingClientRect(),'d'+(t||h),t?tipHtml(t,{foe:true,foot:`<p class="y">${tr('costT',U[t].cost)}</p>`}):heroTip(h),'up')}
 {const D=$('draft'),of=e=>e.target.closest('[data-u],[data-h]');let hold=0,held=0;
  let on=null;D.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const q=of(e);if(q===on&&(!q||tipK))return;on=q;clearTimeout(tipT);if(q)tipT=setTimeout(()=>q.isConnected&&drTip(q),tipK?0:110);else if(tipK)tipOff()});
  D.addEventListener('pointerleave',()=>{on=null;clearTimeout(hold);tipOff()});D.addEventListener('scroll',()=>{clearTimeout(hold);tipOff()});D.addEventListener('contextmenu',e=>e.preventDefault());
