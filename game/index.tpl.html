@@ -12,7 +12,7 @@
 <body>
 <div id="app">
  <section class="scr on" id="menu"><canvas id="scene"></canvas>
-  <div class="mtop"><button id="mAcc" class="chip"></button><div><button id="mLang" class="chip" aria-label="Language"></button><button id="mSet" class="chip" data-t="settings"></button></div></div>
+  <div class="mtop"><button id="mAcc" class="chip"></button><div><button id="mGem" class="chip"></button><button id="mLang" class="chip" aria-label="Language"></button><button id="mSet" class="chip" data-t="settings"></button></div></div>
   <h1 id="logo" aria-label="Antarctic"></h1>
   <div id="mHero" class="v3" role="button" tabindex="0"></div>
   <nav>
@@ -30,13 +30,14 @@
   <button class="hot big" id="start"></button>
  </section>
  <section class="scr page" id="heroes">
-  <div class="top"><button id="hBack" data-t="back"></button><h2 id="hT"></h2></div>
+  <div class="top"><button id="hBack" data-t="back"></button><h2 id="hT"></h2><span id="hGem"></span></div>
+  <div class="heroes" id="hGrid"></div>
   <div id="hWrap">
    <div id="hStage"><div id="hView" class="v3"></div><button id="hPrev" aria-label="Previous">‹</button><button id="hNext" aria-label="Next">›</button><p id="hHint" data-t="turnHint"></p></div>
+   <div id="hAct"><button class="hot big" id="hPick"></button><p class="err" id="hErr" role="alert"></p></div>
    <div id="hInfo"></div>
   </div>
-  <button class="hot big" id="hPick"></button>
-  <div class="heroes" id="hGrid"></div>
+  <div id="hStats"></div>
  </section>
  <section class="scr page" id="rank">
   <div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="rating"></h2><span id="rLive" class="live"></span></div>
@@ -50,9 +51,9 @@
  </section>
  <section class="scr" id="game">
   <div id="hud">
-   <div class="pl"><img id="hi0" alt=""><div><span><em id="hn0"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
+   <div class="pl"><span class="pi"><img id="hi0" alt=""><i id="hl0" hidden></i></span><div><span><em id="hn0"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
    <button id="mid"><span id="rnd"></span><b></b></button>
-   <div class="pl foe"><img id="hi1" alt=""><div><span><em id="hn1"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
+   <div class="pl foe"><span class="pi"><img id="hi1" alt=""><i id="hl1" hidden></i></span><div><span><em id="hn1"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
   </div>
   <div id="stage"><canvas id="cv"></canvas><div id="call0" class="call"></div><div id="call1" class="call foe"></div><div id="toast" role="status"></div><div id="ban" role="status"></div></div>
   <div id="panel" class="prep">

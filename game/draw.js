@@ -11,7 +11,7 @@ Object.assign(FXV,{
  bolt(x,y,c='#6df0e6'){y=vy(y);const p=[[x,y-6]];let a=x;for(let q=y-20;q>-26;q-=14){a+=rnd(16)-8;p.push([a,q])}BOLT.push({p,c,t:0})},
  beam(x,y,X,Y,c){BEAM.push({x,y:vy(y)-7,X,Y:vy(Y)-7,c,t:0})},
  snd(k){sfx(k)},shake(){shake=.3;buzz(30)},
- act(s,k){if(k>2)return;const h=B.hero[s];cast3[s]={t:0,k};callout(s,h,k);FXV.burst(72,s?48:150,[HERO[h].at,'#fff'],k===2?40:16,k===2?90:50);if(k===2)FXV.ring(72,s?40:155,46,HERO[h].at)}});
+ act(s,k){if(k>2)return;const h=B.hero[s];cast3[s]={t:0,k};callout(s,h,k);const tq=tierOf(heroLv(G.p[s].lv||LV0()));FXV.burst(72,s?48:150,[HERO[h].at,'#fff',tq?tq[1]:'#fff'],(k===2?40:16)*(tq?1.5:1),k===2?90:50);if(tq)FXV.ring(72,s?40:155,k===2?60:26,tq[1]);if(k===2)FXV.ring(72,s?40:155,46,HERO[h].at)}});
 const HIMG={};for(const k in PORT){HIMG[k]=new Image();HIMG[k].src=PORT[k][1]}
 const cv=$('cv');let cx=cv.getContext('2d'),S=2,bg=null;
 const seeded=s=>()=>(s=(s*16807)%2147483647)/2147483647;
@@ -41,6 +41,7 @@ function castle(side,top,frac,hit,hero,s){const y=top?-7:147,c=CIT[side];cx.save
  if(frac<.7){cx.fillRect(48,y+21,1,6);cx.fillRect(49,y+23,3,1);cx.fillRect(88,y+20,1,5);cx.fillRect(86,y+22,2,1)}if(frac<.4){cx.fillRect(36,y+18,5,3);cx.fillRect(38,y+21,1,5);cx.fillRect(97,y+17,6,2);cx.fillRect(99,y+19,1,7)}
  if(frac<.35&&phase!=='prep'&&rnd(1)<.3)FX.push({x:36+rnd(70),y:y+14,vx:0,vy:-14,c:pick(['#5d6a73','#ff8a2a','#ffc83d']),t:0,l:.7});
  const im=HIMG[hero];if(im&&im.complete&&im.width){const q=cast3[s],k=q?Math.sin(Math.min(1,q.t/.7)*Math.PI):B&&B.hsw?B.hsw[s]*1.2:0,b=still?0:Math.sin(T*2.4+s)*.35,w=16.5,h=22;cx.fillStyle='#16202f55';cx.fillRect(66,y+13,12,1.5);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';if(q&&q.k===2){cx.globalAlpha=.5*k;cx.fillStyle=HERO[hero].at;cx.beginPath();cx.arc(72,y+5,15*k,0,7);cx.fill();cx.globalAlpha=1}
+  const tq=tierOf(heroLv(G.p[s].lv||LV0()));if(tq){cx.globalAlpha=.3+.12*Math.sin(T*3+s);cx.fillStyle=tq[1];cx.beginPath();cx.ellipse(72,y+4,10.5,12.5,0,0,7);cx.fill();cx.globalAlpha=1;if(!still&&rnd(1)<.22)FX.push({x:63+rnd(18),y:y+12,vx:0,vy:-20-rnd(14),c:tq[1+(rnd(2)|0)],t:0,l:.5})}
   const z=1+k*(q&&q.k===2?.28:.12);cx.drawImage(im,72-w*z/2,y+15.5-h*z-b-k*2,w*z,h*z);cx.imageSmoothingEnabled=false}
  if(fightNow()&&B.citgod[s]>0){cx.strokeStyle='#bff2ff';cx.lineWidth=1.5;cx.globalAlpha=.6+.3*Math.sin(T*8);cx.beginPath();cx.ellipse(72,y+17,45,20,0,0,7);cx.stroke();cx.globalAlpha=1}
  cx.restore()}

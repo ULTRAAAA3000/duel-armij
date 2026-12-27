@@ -1,7 +1,7 @@
 /* ---------- Сетевая игра ----------
    Сервер только пересылает расстановки и нажатия. Бой оба устройства считают сами, шаг в шаг,
    поэтому он у обоих одинаковый. TURN это 9 шагов боя, нажатие срабатывает через LAG таких отрезков. */
-const NETV=3;
+const NETV=4;
 const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],sent:-1,pend:null,stallT:0,peer:false,waitT:0,tries:0,want:false,rand:false,
  setup(){const b=$('netBox');if(!base()){b.innerHTML=`<p class="note">${tr('nNoServer')}</p>`;return}
   if(Net.want)return;if(smode==='rank'){b.innerHTML=`<p class="note" id="nMsg" role="status"></p><button class="hot big" id="nRand">${tr('play')}</button>`;$('nRand').onclick=Net.random}
@@ -16,13 +16,13 @@ const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],se
   const more=setTimeout(()=>{if(Net.q===w&&$('nMore')){$('nMore').innerHTML=`<button class="hot">${tr('nBotIn')}</button>`;$('nMore').firstChild.onclick=()=>{Net.leave();startBot()}}},15000);
   w.onmessage=e=>{const m=JSON.parse(e.data);clearTimeout(more);if(m.t==='room'){w.onclose=null;w.close();Net.q=null;Net.open(m.code,false,true)}else if(m.t==='err'){Net.want=false;w.onclose=null;w.close();setup();Net.say(tr('e_'+m.c))}};w.onclose=()=>{clearTimeout(more);if(Net.want){Net.want=false;setup();Net.say(tr('nLostC'))}}},
  open(code,make,rand){Net.want=true;Net.rand=!!rand;Net.code=code;Net.tok=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');Net.round0();G=null;Net.lobby(tr(make?'nSend':'nConn'),make?code:'');Net.dial(make?'new':rand?'any':'join')},
- dial(how){const w=Net.ws=new WebSocket(Net.url('/ws/room/'+Net.code));w.onopen=()=>{Net.tries=0;w.send(JSON.stringify({t:'hello',v:NETV,how,tok:Net.tok,hero:heroes[0],name:Acc.guest,acc:Acc.tok||undefined}))};w.onmessage=e=>{if(w===Net.ws)Net.on(JSON.parse(e.data))};
+ dial(how){const w=Net.ws=new WebSocket(Net.url('/ws/room/'+Net.code));w.onopen=()=>{Net.tries=0;w.send(JSON.stringify({t:'hello',v:NETV,how,tok:Net.tok,hero:heroSel[Net.rand?2:0],name:Acc.guest,acc:Acc.tok||undefined}))};w.onmessage=e=>{if(w===Net.ws)Net.on(JSON.parse(e.data))};
   w.onclose=()=>{if(w!==Net.ws||!Net.want)return;if(!G){Net.want=false;setup();Net.say(tr('nFail'));return}if(Net.tries++<20)setTimeout(()=>Net.want&&w===Net.ws&&Net.dial('back'),Math.min(4000,500*Net.tries));banner(tr('nDrop'),tr('nRe'),2000)}},
  send(o){if(Net.ws&&Net.ws.readyState===1)Net.ws.send(JSON.stringify(o))},
  round0(){Net.inp=[{},{}];Net.free=[1e9,1e9];Net.sent=-1;Net.pend=null;Net.stallT=0},
  on(m){
   if(m.t==='err'){const t=tr('e_'+(m.c||'bad'));Net.want=false;const w=Net.ws;Net.ws=null;w.close();store.set('net',null);if(G){go('menu');toastMenu(t)}else{setup();Net.say(t)}return}
-  if(m.t==='start'){Net.peer=true;me=Net.s=m.s;go('game');G={mode:'net',ranked:m.ranked,seed:m.seed,pool:poolOf(m.seed),round:0,turn:0,p:m.heroes.map((h,i)=>newP(HERO[h]?h:'guard',m.names[i])),cups:m.cups};nextRound();const o=1-me;banner(tr('fight'),m.names[o]+(m.cups[o]!==null?', '+tr('cupsCh',m.cups[o]):''),2000);return}
+  if(m.t==='start'){Net.peer=true;me=Net.s=m.s;go('game');G={mode:'net',ranked:m.ranked,seed:m.seed,pool:poolOf(m.seed),round:0,turn:0,p:m.heroes.map((h,i)=>newP(HERO[h]?h:'guard',m.names[i],m.lv&&m.lv[i])),cups:m.cups};nextRound();const o=1-me;banner(tr('fight'),m.names[o]+(m.cups[o]!==null?', '+tr('cupsCh',m.cups[o]):''),2000);return}
   if(m.t==='cups'){cupsGot(m);const w=Net.ws;Net.ws=null;Net.want=false;if(w)w.close();if(m.me)Acc.set(Acc.tok,m.me);return}
   if(m.t==='peer'){Net.peer=m.on;if(G&&phase!=='end')banner(tr(m.on?'nPeerOn':'nPeerOff'),m.on?'':tr('nPeerW'),1800);return}
   if(m.t==='left'){if(G&&phase!=='end'){endMatch('left')}return}
@@ -33,7 +33,7 @@ const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],se
    if(m.f&&G&&m.f.r===G.round&&(phase==='wait'||phase==='prep'))Net.fight(m.f);
    if(m.f&&G&&m.f.r===G.round&&phase==='fight'){m.f.inp.forEach((l,s)=>{for(const[n,i]of l)Net.inp[s][n]=i;for(let n=0;n<=m.f.top[s];n++)if(Net.inp[s][n]===undefined)Net.inp[s][n]=null});Net.free=m.f.free.map(x=>x===null?1e9:x);for(let n=m.f.top[me]+1;n<=Net.sent+Net.LAG;n++)Net.send({t:'in',r:G.round,n,i:Net.inp[me][n]||null})}
    else if(phase==='wait')Net.army(armyOf(P()));else if(phase==='end')Net.end(Net.endW);return}},
- fight(m){if(m.r!==G.round||phase!=='prep'&&phase!=='wait')return;Net.round0();for(let n=0;n<Net.LAG;n++)Net.inp[0][n]=Net.inp[1][n]=null;m.hp&&m.hp.forEach((h,i)=>G.p[i].hp=h);closeSheet();launch(m.a,m.seed)},
+ fight(m){if(m.r!==G.round||phase!=='prep'&&phase!=='wait')return;Net.round0();for(let n=0;n<Net.LAG;n++)Net.inp[0][n]=Net.inp[1][n]=null;m.hp&&m.hp.forEach((h,i)=>G.p[i].hp=h);closeSheet();m.a.forEach((a,i)=>{a.hero=G.p[i].hero;a.lv=G.p[i].lv});launch(m.a,m.seed)},
  keep(){store.set('net',{code:Net.code,tok:Net.tok,s:Net.s,at:Date.now(),G})},
  prep(){Net.keep();Net.waitT=performance.now()},
  army(a){Net.keep();Net.waitT=performance.now();Net.send({t:'army',r:G.round,a})},

@@ -2,7 +2,7 @@ plugins{id 'com.android.application'}
 android{
   namespace 'com.antarctic.game'
   compileSdk 36
-  defaultConfig{applicationId 'com.antarctic.game';minSdk 24;targetSdk 36;versionCode((System.getenv('GITHUB_RUN_NUMBER')?:'1') as Integer);versionName '3.0'}
+  defaultConfig{applicationId 'com.antarctic.game';minSdk 24;targetSdk 36;versionCode((System.getenv('GITHUB_RUN_NUMBER')?:'1') as Integer);versionName '3.1'}
   // Ключ только для пробных сборок. Для Play Маркета нужен отдельный ключ, его нельзя хранить в репозитории.
   signingConfigs{test{storeFile file('../test.keystore');storePassword 'android';keyAlias 'test';keyPassword 'android'}}
   buildTypes{release{signingConfig signingConfigs.test;minifyEnabled false}}

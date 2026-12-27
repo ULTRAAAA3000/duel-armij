@@ -41,6 +41,9 @@ chrono:{aim:[0,0],at:'#35b5a5'},beast:{aim:[0,0],at:'#c08a3a'},emperor:{aim:[0,0
 whaler:{aim:[0,0],at:'#d9e3e6'},explorer:{aim:[32,0],at:'#ff8a2a'},oracle:{aim:[12,0],at:'#7df5c0'},captain:{aim:[14,0],at:'#8fe8d8'}};
 const HEROES=Object.keys(HERO);
 const BOONS={rich:1,tax:1,atk:1,hp:1,cap:1,bcap:1,energy:1,hero:1,cit:1,crit:1,leech:1,shield:1,roll:1,spikes:1,siege:1,thorns:1,star:1},BOONK=Object.keys(BOONS);
+/* прокачка: доля прибавки за уровень. power навыки, attack и speed выстрелы героя, energy энергия, armor цитадель, command войско */
+const LVK={power:.05,attack:.14,speed:.07,energy:.05,armor:.04,command:.01};
+const lvOf=(h,l)=>{const o={};STATS.forEach((k,i)=>o[k]=((l&&l[i])||0)*(FAV[h]===k?1.5:1)*LVK[k]);return o};
 const DIFFS=['easy','norm','hard'];
 const MULT=[0,1,1.85,3.42],mult=s=>MULT[s],bmul=r=>1+.13*(r-1),smul=r=>1+.24*(r-1);
 /* один и тот же матч у обоих игроков: состав бойцов и погода берутся из seed */
@@ -49,7 +52,7 @@ function poolOf(seed){const front=TYPES.filter(t=>U[t].row===0),back=TYPES.filte
 
 /* ---------- Подготовка ---------- */
 let G=null,B=null,uid=1;
-const newP=(h,name)=>({hp:CITMAX,gold:0,hero:h,name,units:[],blds:[],shop:[],last:[],disc:0,boons:[],offer:null,free:0,out:[],order:'charge'});
+const newP=(h,name,lv)=>({lv:lv||LV0(),hp:CITMAX,gold:0,hero:h,name,units:[],blds:[],shop:[],last:[],disc:0,boons:[],offer:null,free:0,out:[],order:'charge'});
 const has=(p,b)=>p.boons.filter(x=>x===b).length;
 const foeP=p=>G.p[0]===p?G.p[1]:G.p[0],lost=p=>foeP(p).out,OUTMAX=3;
 /* клетка доступна: своя и не захвачена врагом, либо захваченная мной в его первом ряду (r=-1) */
@@ -96,11 +99,13 @@ const scrap=b=>b.nw===G.round?BL[b.type].cost:b.hp<=0?0:Math.floor(BL[b.type].co
 function fix(p,b){const c=fixCost(b);if(p.gold<c)return false;p.gold-=c;b.hp=1;return true}
 function raze(p,b){p.gold+=scrap(b);p.blds=p.blds.filter(v=>v!==b);if(b.type==='barracks')p.disc=0}
 function fill(p){let n=0;for(const u of bench(p).sort((a,b)=>b.star-a.star)){if(field(p).length>=cap(p))break;const q=freeCell(p,u.type);if(q){Object.assign(u,{f:true},q);n++}}return n}
-const armyOf=p=>({hero:p.hero,boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as}))});
+const armyOf=p=>({hero:p.hero,lv:p.lv,boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as}))});
 /* что враг увидит в следующем раунде: обманка выглядит бойцом, ловушки не видно */
 const scoutOf=a=>[...a.units,...a.blds.map(b=>b.type==='decoy'?{type:b.as,star:1,r:b.r,c:b.c,fake:1}:{type:b.type,b:1,r:b.r,c:b.c,fake:b.type==='trap'?1:0})];
 
 /* ---------- Бот ---------- */
+/* уровни героя бота: доля от вложенного игроком, раскиданная случайно */
+function botLv(mine,diff){const l=LV0();let n=Math.round(mine.reduce((a,b)=>a+b,0)*{easy:0,norm:.3,hard:.7}[diff]);while(n>0){const i=Math.floor(rnd(6));if(l[i]<STATMAX){l[i]++;n--}}return l}
 function botPrep(p,smart){
  if(p.offer)takeBoon(p,smart?[...p.offer].sort((a,b)=>'star cap atk hp leech crit tax shield energy rich siege hero thorns bcap cit roll spikes'.indexOf(a)-'star cap atk hp leech crit tax shield energy rich siege hero thorns bcap cit roll spikes'.indexOf(b))[0]:pick(p.offer));
  const val=t=>{const same=p.units.filter(u=>u.type===t),n1=same.filter(u=>u.star===1).length,front=p.units.filter(u=>U[u.type].row===0).length,all=p.units.length;
@@ -165,12 +170,12 @@ const rr=()=>{B.rs=(B.rs+0x6D2B79F5)|0;let t=Math.imul(B.rs^B.rs>>>15,1|B.rs);t=
 const cell=(side,r,c)=>r===-1?cell(1-side,0,c):({x:6+c*CW+CW/2,y:side?81-r*CH:111+r*CH});
 const CITY=[163,29],sq=(x,y)=>Math.sqrt(x*x+y*y),dist=(a,b)=>sq(a.x-b.x,a.y-b.y);
 let eid=1;
-function ent(type,side,x,y,m,o){const d=U[type]||BL[type],bld=!U[type],bo=B.bo[side],hm=bld?1+.2*(bo.bcap||0)+(B.hero[side]==='engineer'?.2:0):1+.15*(bo.hp||0),am=bld?(B.hero[side]==='gunner'?1.25:1):1+.12*(bo.atk||0);
+function ent(type,side,x,y,m,o){const d=U[type]||BL[type],bld=!U[type],bo=B.bo[side],hm=bld?1+.2*(bo.bcap||0)+(B.hero[side]==='engineer'?.2:0):(1+.15*(bo.hp||0))*(1+B.lv[side].command),am=bld?(B.hero[side]==='gunner'?1.25:1):(1+.12*(bo.atk||0))*(1+B.lv[side].command);
  return Object.assign({e:eid++,type,side,x,y,m,hp:d.hp*m*hm,max:d.hp*m*hm,atk:(d.atk||0)*m*am,rng:d.rng||0,spd:d.spd||0,cd:d.cd||1,bld,t:rr()*.4,ab:type==='mage'?2.2:type==='knight'?1.2:1.5,n:0,sh:0,face:1,hit:0,sw:0,walk:rr()*6,dead:0,taunt:0,tg:null,think:0,jump:0,lx:0,ly:0,leap:0,z:0,stun:0,chill:0,burn:0,mk:0,star:1,life:0,charm:0,god:0,drum:0,as:1,dr:1,pow:1},o)}
 const two=v=>[v,v];
 function makeBattle(a,round,seed,cit){
  eid=1;const bo=a.map(q=>{const o={};for(const b of q.boons||[])o[b]=(o[b]||0)+1;return o});
- B={t:0,tick:0,rs:seed|0,round,hero:a.map(q=>q.hero),bo,u:[],shots:[],zones:[],en:a.map(q=>q.hero==='oracle'?50:25),used:[0,0],ht:[.8,.9],hsw:[0,0],kills:[0,0],citgod:two(0),rage:two(0),rally:two(0),vamp:two(0),slow:two(0),haste:two(0),mark:two(0),mute:two(0),over:two(0),aur:two(0),cit:[...cit],cit0:[...cit],chit:two(0),fell:[[],[]],back:two(0),siege:0,win:null,jobs:[]};
+ B={lv:a.map(q=>lvOf(q.hero,q.lv)),t:0,tick:0,rs:seed|0,round,hero:a.map(q=>q.hero),bo,u:[],shots:[],zones:[],en:a.map(q=>q.hero==='oracle'?50:25),used:[0,0],ht:[.8,.9],hsw:[0,0],kills:[0,0],citgod:two(0),rage:two(0),rally:two(0),vamp:two(0),slow:two(0),haste:two(0),mark:two(0),mute:two(0),over:two(0),aur:two(0),cit:[...cit],cit0:[...cit],chit:two(0),fell:[[],[]],back:two(0),siege:0,win:null,jobs:[]};
  B.ord=a.map(q=>q.order||'charge');B.forms=a.map(formations);B.loot=[0,0];B.grab=[0,0];B.taken=a.map(q=>q.blds.filter(b=>b.r===0).map(b=>b.c));
  const buff=(e,s,src)=>{for(const f of B.forms[s])if(f.on.includes(src)){const m=FORM[f.k].m;if(m.hp){e.hp*=m.hp;e.max*=m.hp}for(const k of['atk','spd','as','pow','dr'])if(m[k])e[k]*=m[k];if(m.rng)e.rng+=m.rng;if(m.sh)e.sh+=e.max*m.sh}};
  for(const s of[0,1]){
@@ -184,7 +189,7 @@ const alive=s=>B.u.filter(u=>u.side===s&&u.hp>0&&!u.bld),blds=s=>B.u.filter(u=>u
 const cen=(u,s)=>({x:clamp(u.x,46,98),y:CITY[s],cit:1,side:s,hp:1});
 const gain=(s,v)=>{B.en[s]=Math.min(EMAX,B.en[s]+v)};
 function hurt(v,d,src,big){
- if(v.cit){if(B.citgod[v.side]>0)return;if(B.hero[v.side]==='giant')d*=.82;d*=(1+.4*(B.bo[1-v.side].siege||0))*(B.ord[1-v.side]==='siege'?1.4:1);B.cit[v.side]=Math.max(0,B.cit[v.side]-d);B.chit[v.side]=.12;FXV.say(v.x,v.y,Math.round(d),'#ffc83d');FXV.burst(v.x,v.y,['#fff','#a9cfe6'],3);return}
+ if(v.cit){if(B.citgod[v.side]>0)return;if(B.hero[v.side]==='giant')d*=.82;d*=1-B.lv[v.side].armor;d*=(1+.4*(B.bo[1-v.side].siege||0))*(B.ord[1-v.side]==='siege'?1.4:1);B.cit[v.side]=Math.max(0,B.cit[v.side]-d);B.chit[v.side]=.12;FXV.say(v.x,v.y,Math.round(d),'#ffc83d');FXV.burst(v.x,v.y,['#fff','#a9cfe6'],3);return}
  if(v.hp<=0||v.god>0)return;const foe=1-v.side;d*=(.9+rr()*.2)*v.dr;if(!v.bld&&B.ord[v.side]==='hold'&&B.t<6)d*=.97;if(v.bld&&B.ord[foe]==='siege')d*=1.35;if(!v.bld&&B.ord[foe]==='hunt')d*=1.05;
  if(src&&!src.bld){const f=src.side;if(B.bo[f].crit&&rr()<.12*B.bo[f].crit){d*=2;big=true}if(B.rally[f]>0)d*=1.2;if(B.hero[f]==='chief')d*=1.04+Math.min(.4,B.kills[f]*.035);if(B.aur[f]>0)d*=1.3}
  if(!v.bld){if(B.mark[v.side]>0||v.mk>0)d*=1.4;if(v.pois&&B.hero[foe]==='alchemist')d*=1.15;if(B.hero[foe]==='yeti'&&(foe?v.y<92:v.y>100))d*=1.15;if(src&&B.hero[v.side]==='illusion'&&rr()<.13){FXV.say(v.x,v.y,'~','#b58be8');return}}
@@ -211,36 +216,36 @@ const frz=(v,t)=>{if(v.god>0)return;v.stun=Math.max(v.stun,t);v.ice=1};
 const can=(s,k)=>B&&B.win===null&&B.en[s]>=ECOST[k];
 /* навык (k=1) или ультиматив (k=2) героя стороны s */
 function act(s,k,x,y){
- if(!can(s,k))return false;const h=B.hero[s],p=smul(B.round),me=alive(s),en=alive(1-s),front=s?74:118,f=s?1:-1,e=1-s;
- const top=l=>[...l].sort((a,b)=>b.max*b.atk-a.max*a.atk),weak=l=>[...l].sort((a,b)=>a.hp/a.max-b.hp/b.max),tw=.8+.24*B.round;
+ if(!can(s,k))return false;const h=B.hero[s],w1=1+B.lv[s].power,p=smul(B.round)*w1,me=alive(s),en=alive(1-s),front=s?74:118,f=s?1:-1,e=1-s;
+ const top=l=>[...l].sort((a,b)=>b.max*b.atk-a.max*a.atk),weak=l=>[...l].sort((a,b)=>a.hp/a.max-b.hp/b.max),tw=(.8+.24*B.round)*w1;
  if(x===undefined||x===null||x<0){const c=cluster(s);x=c?c.x:72;y=c?c.y:s?120:72;if(HERO[h].own)y=s?60:132}
  const u1=k===1;
  if(u1&&(h==='necro'&&!B.fell[s].length||['illusion','guard','druid','chrono'].includes(h)&&!me.length||['spy','bard','vampire','whaler','storm'].includes(h)&&!en.length))return false;
  B.en[s]-=ECOST[k];B.used[s]++;B.hsw[s]=u1?.6:1;FXV.act(s,k);FXV.snd(u1?'skill':'cast');
  switch(h){
- case'guard':if(u1)for(const u of weak(me).slice(0,3)){u.sh+=48*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}else{for(const u of me){u.sh+=36*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}B.citgod[s]=6}break;
+ case'guard':if(u1)for(const u of weak(me).slice(0,3)){u.sh+=48*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}else{for(const u of me){u.sh+=36*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}B.citgod[s]=6*w1}break;
  case'witch':if(u1)boom(x,y,17,54*p,s,1.3);else for(let i=0;i<5;i++)B.jobs.push({t:B.t+i*.28,k:'meteor',s,x:x+(rr()-.5)*30,y:y+(rr()-.5)*26,d:56*p});break;
- case'chief':B.rally[s]=u1?5:9;if(!u1)B.rage[s]=9;for(const u of me)u.sh+=(u1?10:26)*p;for(const u of me)FXV.burst(u.x,u.y,['#ff5a3a','#ffc83d'],6);break;
- case'engineer':if(u1)summon('tower',s,x,y,bmul(B.round),{temp:1,life:11});else{for(const b of blds(s)){b.hp=b.max;FXV.burst(b.x,b.y,['#8cf07a','#ffc83d'],8)}B.over[s]=9;for(const i of[-1,1])summon('tower',s,72+i*24,s?52:140,bmul(B.round)*1.6,{temp:1})}break;
- case'illusion':for(const u of top(me.filter(q=>!q.ill)).slice(0,u1?1:3)){const c=summon(u.type,s,u.x+(u.x>72?-11:11),u.y-f*5,u.m,{star:u.star,ill:1,life:9});c.hp=c.max*=.45;c.atk*=.65}break;
- case'necro':for(const u of B.fell[s].splice(u1?-1:-5)){const c=summon(u.type,s,u.x,u.y,u.m,{star:u.star,up:1});c.hp=c.max*(u1?.45:.6)}break;
+ case'chief':B.rally[s]=(u1?5:9)*w1;if(!u1)B.rage[s]=9*w1;for(const u of me)u.sh+=(u1?10:26)*p;for(const u of me)FXV.burst(u.x,u.y,['#ff5a3a','#ffc83d'],6);break;
+ case'engineer':if(u1)summon('tower',s,x,y,bmul(B.round),{temp:1,life:11});else{for(const b of blds(s)){b.hp=b.max;FXV.burst(b.x,b.y,['#8cf07a','#ffc83d'],8)}B.over[s]=9*w1;for(const i of[-1,1])summon('tower',s,72+i*24,s?52:140,bmul(B.round)*1.6,{temp:1})}break;
+ case'illusion':for(const u of top(me.filter(q=>!q.ill)).slice(0,u1?1:3)){const c=summon(u.type,s,u.x+(u.x>72?-11:11),u.y-f*5,u.m,{star:u.star,ill:1,life:9});c.hp=c.max*=.45*w1;c.atk*=.65}break;
+ case'necro':for(const u of B.fell[s].splice(u1?-1:-5)){const c=summon(u.type,s,u.x,u.y,u.m,{star:u.star,up:1});c.hp=c.max*Math.min(1,(u1?.45:.6)*w1)}break;
  case'spy':if(u1){const v=top(en)[0];if(v){FXV.burst(v.x,v.y,['#fff','#a82b3a'],14);hurt(v,Math.max(66*p,v.hp*.6),null,true)}}else{B.mark[e]=9;B.mute[e]=9;for(const v of en)hurt(v,62*p);for(const v of B.u)if(v.side===e&&v.hp>0&&(v.type==='trap'||v.type==='decoy')){v.sh=0;v.used=v.type==='trap';hurt(v,1e5)}}break;
  case'storm':if(!u1)B.mute[e]=7;for(let i=0;i<(u1?2:8);i++)B.jobs.push({t:B.t+i*.16,k:'bolt',s,d:(u1?40:42)*p});break;
  case'frost':for(const v of inR(x,y,u1?16:38,e))if(!v.bld){frz(v,u1?2.5:4);hurt(v,(u1?38:58)*p)}FXV.ring(x,y,u1?16:38,'#bfeaff');FXV.burst(x,y,ICE,u1?20:50,u1?60:130);break;
- case'druid':if(u1)for(const u of weak(me).slice(0,2))heal(u,u.max*.32);else{for(const u of me)heal(u,u.max*.4);B.zones.push({x:72,y:s?60:132,r:46,s,t:7,h:.05,d:0})}break;
+ case'druid':if(u1)for(const u of weak(me).slice(0,2))heal(u,u.max*.32*w1);else{for(const u of me)heal(u,u.max*.4);B.zones.push({x:72,y:s?60:132,r:46,s,t:7,h:.05,d:0})}break;
  case'giant':if(u1){boom(x,y,18,50*p,s,1.5,['#fff','#a9cfe6','#6fa3c7']);for(const v of inR(x,y,18,e))v.stun=Math.max(v.stun,1.1)}else summon('golem',s,72,front,1+.68*B.round);break;
- case'vampire':if(u1){const v=top(en)[0];if(v){FXV.beam(v.x,v.y,72,CITY[s],'#e8492f');hurt(v,36*p,null,true);const w=weak(me)[0];if(w)heal(w,60*p)}}else B.vamp[s]=B.rally[s]=7;break;
+ case'vampire':if(u1){const v=top(en)[0];if(v){FXV.beam(v.x,v.y,72,CITY[s],'#e8492f');hurt(v,36*p,null,true);const w=weak(me)[0];if(w)heal(w,60*p)}}else B.vamp[s]=B.rally[s]=7*w1;break;
  case'alchemist':B.zones.push({x,y,r:u1?19:34,s,t:u1?4.5:7.5,d:(u1?17:19)*p,sl:!u1});break;
  case'wind':if(u1){for(const v of inR(x,y,28,e))if(!v.bld){push(v,f*13,1.6);hurt(v,34*p)}}else{for(const v of en){push(v,f*16,3);hurt(v,50*p,null,true)}B.shots=B.shots.filter(q=>q.side===s)}break;
- case'bard':for(const v of top(en.filter(q=>!q.charm)).slice(0,u1?2:3)){if(u1){v.stun=Math.max(v.stun,4.5);v.nap=1;hurt(v,14*p)}else{v.side=s;v.charm=6.5;v.tg=null;v.taunt=0}FXV.ring(v.x,v.y,14,'#ff9ec4')}break;
+ case'bard':for(const v of top(en.filter(q=>!q.charm)).slice(0,u1?2:3)){if(u1){v.stun=Math.max(v.stun,4.5*w1);v.nap=1;hurt(v,14*p)}else{v.side=s;v.charm=6.5*w1;v.tg=null;v.taunt=0}FXV.ring(v.x,v.y,14,'#ff9ec4')}break;
  case'gunner':for(let i=0;i<(u1?2:8);i++)B.jobs.push({t:B.t+.1+i*.2,k:'ball',s,d:(u1?72:78)*p});break;
- case'chrono':if(u1){const w=weak(me)[0];if(w){heal(w,w.max*.5);w.stun=0;w.ice=0}}else{B.slow[e]=6;B.haste[s]=5}break;
+ case'chrono':if(u1){const w=weak(me)[0];if(w){heal(w,w.max*.5*w1);w.stun=0;w.ice=0}}else{B.slow[e]=6*w1;B.haste[s]=5*w1}break;
  case'beast':for(let i=0;i<(u1?1:4);i++)summon('husky',s,u1?72:36+i*24,front,.75+.27*B.round);break;
  case'emperor':for(let i=0;i<(u1?1:5);i++){const c=summon('penguin',s,u1?72:28+i*22,s?52:140,u1?tw*.9:tw*.75);c.leap=.4;c.lx=0;c.ly=f*(u1?26:44)}break;
  case'yeti':if(u1){for(const v of en)if(s?v.y<98:v.y>94){v.stun=Math.max(v.stun,1.4);hurt(v,66*p)}FXV.shake()}else{for(const v of en){hurt(v,95*p,null,true);push(v,f*-22,1.2);v.chill=5}FXV.act(s,3);FXV.shake()}break;
  case'whaler':for(const v of[...en].sort((a,b)=>f*(b.y-a.y)).slice(0,u1?1:4)){FXV.beam(v.x,v.y,72,CITY[s],'#d9e3e6');hurt(v,(u1?34:46)*p,null,true);v.y=s?64+rr()*8:128-rr()*8;v.stun=Math.max(v.stun,1.2);v.leap=0;v.z=0}break;
  case'explorer':if(u1){for(const v of inR(x,y,32,e)){v.mk=7;hurt(v,24*p)}FXV.ring(x,y,32,'#ff8a2a');FXV.burst(x,y,['#ff8a2a','#ffc83d'],26,90)}else{B.rally[s]=10;for(const u of me){heal(u,u.max*.4);u.sh+=48*p}}break;
- case'oracle':if(u1){FXV.beam(x,24,x,168,'#7df5c0');for(const v of B.u)if(v.side===e&&v.hp>0&&v.type!=='trap'&&Math.abs(v.x-x)<12)hurt(v,42*p,null,true)}else{for(const u of me){u.god=3.5;FXV.ring(u.x,u.y,12,'#7df5c0')}B.aur[s]=6}break;
+ case'oracle':if(u1){FXV.beam(x,24,x,168,'#7df5c0');for(const v of B.u)if(v.side===e&&v.hp>0&&v.type!=='trap'&&Math.abs(v.x-x)<12)hurt(v,42*p,null,true)}else{for(const u of me){u.god=3.5*w1;FXV.ring(u.x,u.y,12,'#7df5c0')}B.aur[s]=6}break;
  case'captain':if(u1){boom(x,y,14,34*p,s,1.8,['#8fe8d8','#35b5a5','#fff']);for(const v of inR(x,y,14,e))v.stun=Math.max(v.stun,1.3)}else for(let i=0;i<4;i++)summon('ghost',s,30+i*28,front,tw*.62,{ill:1,life:11});break}
  return true}
 function cluster(s){let b=null;const l=alive(1-s);for(const e of l){const n=l.filter(v=>dist(v,e)<26).length;if(!b||n>b.n)b={n,x:e.x,y:e.y}}return b}
@@ -257,9 +262,9 @@ function pickT(u){const es=1-u.side,sap=u.type==='sapper';const ord=B.ord[u.side
 function shoot(u,tg,d,k,v=140){B.shots.push({x:u.x,y:u.y,tg,d,k,side:u.side,v,src:u})}
 function step(){
  const dt=TICK;B.t+=dt;B.tick++;for(const k of['rage','rally','vamp','slow','haste','mark','mute','over','aur','citgod','chit','hsw'])for(const s of[0,1])if(B[k][s]>0)B[k][s]=Math.max(0,B[k][s]-dt);
- for(const s of[0,1]){gain(s,dt*4.6*(1+.3*(B.bo[s].energy||0))*(B.hero[s]==='chrono'?1.2:1));
+ for(const s of[0,1]){gain(s,dt*4.6*(1+.3*(B.bo[s].energy||0))*(B.hero[s]==='chrono'?1.2:1)*(1+B.lv[s].energy));
   /* герой на стене цитадели стреляет сам */
-  B.ht[s]-=dt;if(B.ht[s]<=0&&B.win===null){const h=B.hero[s],c={x:72,y:CITY[s]},R=h==='whaler'?98:70,v=alive(1-s).filter(v=>dist(c,v)<=R).sort((a,b)=>dist(c,a)-dist(c,b));if(v[0]){B.ht[s]=1.15;if(!B.hsw[s])B.hsw[s]=.3;const d=(h==='spy'?30:h==='gunner'?17:11)*smul(B.round)*(1+(B.bo[s].hero||0));for(const q of v.slice(0,h==='storm'?2:1))B.shots.push({x:72,y:CITY[s],tg:q,d,k:'hero',h,side:s,v:150});FXV.snd('shot')}else B.ht[s]=.2}}
+  B.ht[s]-=dt;if(B.ht[s]<=0&&B.win===null){const h=B.hero[s],c={x:72,y:CITY[s]},R=h==='whaler'?98:70,v=alive(1-s).filter(v=>dist(c,v)<=R).sort((a,b)=>dist(c,a)-dist(c,b));if(v[0]){B.ht[s]=1.15/(1+B.lv[s].speed);if(!B.hsw[s])B.hsw[s]=.3;const d=(h==='spy'?30:h==='gunner'?17:11)*smul(B.round)*(1+(B.bo[s].hero||0))*(1+B.lv[s].attack);for(const q of v.slice(0,h==='storm'?2:1))B.shots.push({x:72,y:CITY[s],tg:q,d,k:'hero',h,side:s,v:150});FXV.snd('shot')}else B.ht[s]=.2}}
  for(const j of B.jobs)if(!j.done&&B.t>=j.t){j.done=1;
   if(j.k==='bolt'){const l=alive(1-j.s),v=l.length?l[Math.floor(rr()*l.length)]:null;if(v){FXV.bolt(v.x,v.y);hurt(v,j.d,null,true);v.stun=Math.max(v.stun,.6);FXV.snd('boom')}}
   else if(j.k==='meteor'){FXV.bolt(j.x,j.y,'#ff8a2a');boom(j.x,j.y,18,j.d,j.s,1.5);FXV.shake()}

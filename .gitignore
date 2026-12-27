@@ -7,3 +7,5 @@ android/.gradle
 android/**/build
 desktop/index.html
 desktop/dist
+
+server/prog.mjs
