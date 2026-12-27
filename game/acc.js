@@ -16,7 +16,7 @@ const Acc={tok:store.get('tok',''),me:store.get('me',null),guest:store.get('gues
  async refresh(){if(!Acc.tok||!base())return;await Acc.flush();await Acc.api('me')},
  /* итоги матчей с ботом, которые не дошли до сервера */
  async flush(){const l=store.get('pend',[]);while(l.length){const r=await Acc.api('bot/end',l[0]);if(r.err==='net')return;l.shift();store.set('pend',l)}const x=store.get('xpend',[]);while(x.length){const r=await Acc.api('exp/end',x[0]);if(r.err==='net')return;x.shift();store.set('xpend',x)}},
- async botStart(g){if(!Acc.tok)return;await Acc.flush();const r=await Acc.api('bot/start',{diff:g.diff});if(r.id){g.ticket=r.id;if(G===g)save()}},
+ async botStart(g){if(!Acc.tok)return;await Acc.flush();const r=await Acc.api('bot/start',{diff:g.diff,...(['draft','pole'].includes(g.rule)?{free:1}:{})});if(r.id){g.ticket=r.id;if(G===g)save()}},
  async botEnd(id,w){const l=store.get('pend',[]);l.push({id,w});store.set('pend',l);const r=await Acc.api('bot/end',{id,w});if(r.err!=='net')store.set('pend',store.get('pend',[]).filter(q=>q.id!==id));return r},
  live(on){if(!on){if(Acc.ws){Acc.ws.onclose=null;Acc.ws.close();Acc.ws=null}return}if(!base()||Acc.ws)return;const w=Acc.ws=new WebSocket(base().replace(/^http/,'ws')+'/ws/rank');w.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='top'){Acc.top=m.top;rankUi();if(Acc.tok)Acc.api('me')}};w.onclose=()=>{Acc.ws=null;if($('rank').classList.contains('on'))setTimeout(()=>$('rank').classList.contains('on')&&Acc.live(true),3000)}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

@@ -4,17 +4,21 @@
 const CW=22,CH=20;
 /* k во сколько раз больше целей у умений, rk радиусы, tl добавка ко времени боя, cap/bcap пределы бойцов и построек по раундам, inc доход, mot разных бойцов для пёстрой компании, own/grab захват клеток всего и за бой */
 const SIZE={
-s:{cols:6,rows:3,cit:2000,shop:5,pool:12,k:1,rk:1,tl:0,first:11,inc:r=>6+Math.min(5,r),cap:r=>Math.min(8,2+r),bcap:r=>Math.min(5,1+Math.ceil(r/2)),rich:7,tax:2,capB:1,bcapB:1,mot:6,own:3,grab:2,half:26,gap:{field:10,river:28,rocks:34,lake:36,canyon:30}},
-m:{cols:9,rows:4,cit:3300,shop:7,pool:14,k:1.6,rk:1.15,tl:5,first:20,inc:r=>11+2*Math.min(5,r),cap:r=>Math.min(16,3+2*r),bcap:r=>Math.min(8,2+r),rich:12,tax:3,capB:1,bcapB:1,mot:8,own:4,grab:3,half:44,gap:{field:24,river:36,rocks:50,lake:54,canyon:40}},
-l:{cols:14,rows:5,cit:7000,shop:10,pool:16,k:2.6,rk:1.35,tl:12,first:36,inc:r=>22+4*Math.min(5,r),cap:r=>Math.min(28,6+4*r),bcap:r=>Math.min(12,3+2*r),rich:22,tax:6,capB:1,bcapB:2,mot:10,own:6,grab:4,half:74,gap:{field:40,river:48,rocks:70,lake:74,canyon:52}}};
-const SIZES=Object.keys(SIZE),KINDS=['field','river','rocks','lake','canyon'];
+s:{cols:6,rows:3,cit:2000,shop:5,pool:12,k:1,rk:1,tl:0,first:11,inc:r=>6+Math.min(5,r),cap:r=>Math.min(8,2+r),bcap:r=>Math.min(5,1+Math.ceil(r/2)),rich:7,tax:2,capB:1,bcapB:1,mot:6,own:3,grab:2,half:26,gap:{field:10,river:28,rocks:34,lake:36,canyon:30,pole:64}},
+m:{cols:9,rows:4,cit:3300,shop:7,pool:14,k:1.6,rk:1.15,tl:5,first:20,inc:r=>11+2*Math.min(5,r),cap:r=>Math.min(16,3+2*r),bcap:r=>Math.min(8,2+r),rich:12,tax:3,capB:1,bcapB:1,mot:8,own:4,grab:3,half:44,gap:{field:24,river:36,rocks:50,lake:54,canyon:40,pole:84}},
+l:{cols:14,rows:5,cit:7000,shop:10,pool:16,k:2.6,rk:1.35,tl:12,first:36,inc:r=>22+4*Math.min(5,r),cap:r=>Math.min(28,6+4*r),bcap:r=>Math.min(12,3+2*r),rich:22,tax:6,capB:1,bcapB:2,mot:10,own:6,grab:4,half:74,gap:{field:40,river:48,rocks:70,lake:74,canyon:52,pole:104}}};
+const SIZES=Object.keys(SIZE),KINDS=['field','river','rocks','lake','canyon'],isKind=k=>KINDS.includes(k)||k==='pole';
+/* «Полюс»: алтарь всегда в центре, на средней карте по бокам две точки на выбор, на гигантской все пять */
+const PTK=['gun','store','spring','light'];let PTS=[];
+const ptsOf=seed=>{const a=hash(seed,911)%4,b=(a+1+hash(seed,912)%3)%4;return[PTK[a],PTK[b]]};
 /* текущее поле: COLS×ROWS клеток, GW ширина, CX середина, MID линия посередине, YT..YB где можно стоять, CITY высота цитаделей (своя, чужая) */
 let K=SIZE.s,KIND='field',COLS=6,ROWS=3,BENCH=6,GW=144,CX=72,GAP=10,MID=96,YT=37,YB=155,CITY=[163,29],CITMAX=2000,OBS=[],BLK=[],NAV=null;
 const kindOf=seed=>KINDS[hash(seed,4021)%KINDS.length];
 let MAPN=0; /* меняется с каждой картой, по нему картинка перерисовывает фон */
-function setMap(size,kind,seed=0){MAPN++;
- K=SIZE[size]||SIZE.s;KIND=KINDS.includes(kind)?kind:'field';COLS=BENCH=K.cols;ROWS=K.rows;GW=12+COLS*CW;CX=GW/2;GAP=K.gap[KIND];CITMAX=K.cit;
- const e0=24+(ROWS-1)*CH+17,o0=24+ROWS*CH+GAP+17;MID=(e0+o0)/2;YT=37;YB=2*MID-YT;CITY=[2*MID-29,29];OBS=[];BLK=[];
+function setMap(size,kind,seed=0,pts){MAPN++;
+ K=SIZE[size]||SIZE.s;KIND=isKind(kind)?kind:'field';COLS=BENCH=K.cols;ROWS=K.rows;GW=12+COLS*CW;CX=GW/2;GAP=K.gap[KIND];CITMAX=K.cit;
+ const e0=24+(ROWS-1)*CH+17,o0=24+ROWS*CH+GAP+17;MID=(e0+o0)/2;YT=37;YB=2*MID-YT;CITY=[2*MID-29,29];OBS=[];BLK=[];PTS=[];
+ if(KIND==='pole'){const two=Array.isArray(pts)&&pts.length===2&&pts.every(k=>PTK.includes(k))?pts:ptsOf(seed),l=size==='l'?[['light',.1],['gun',.3],['altar',.5],['store',.7],['spring',.9]]:[[two[0],.18],['altar',.5],[two[1],.82]];PTS=l.map(([k,f],i)=>({i,k,x:Math.round(GW*f),y:MID}))}
  const hh=GAP/2-8,R=n=>hash(seed,n+77),big=SIZES.indexOf(size);
  /* полоса поперёк поля с проходами: ws середины проходов, w их ширина */
  const band=(ws,w,t)=>{let x=-40;for(const c of ws){OBS.push({x0:x,x1:c-w/2,y0:MID-hh,y1:MID+hh,t});x=c+w/2}OBS.push({x0:x,x1:GW+40,y0:MID-hh,y1:MID+hh,t})};
@@ -27,7 +31,7 @@ function setMap(size,kind,seed=0){MAPN++;
   for(let i=0;i<[0,2,4][big];i++){const c=Math.floor((i+R(i+60)%80/100)*COLS/[1,2,4][big]),r=1+R(i+80)%(ROWS-2);BLK.push([r,c]);for(const s of[0,1]){const q=cell(s,r,c);OBS.push({x:q.x,y:q.y,r:7,t:'rock',in:1})}}}
  NAV=OBS.length?{w:Math.ceil(GW/8),h:Math.ceil(2*MID/8),f:new Map(),free:null}:null;
  if(NAV){NAV.free=new Uint8Array(NAV.w*NAV.h);for(let j=0;j<NAV.h;j++)for(let i=0;i<NAV.w;i++){const x=i*8+4,y=j*8+4;NAV.free[j*NAV.w+i]=x>=8&&x<=GW-8&&y>=YT-6&&y<=YB+6&&!hitObs(x,y,5)?1:0}}}
-const setGeo=g=>{setMap(g.size||'s',g.map||'field',g.seed|0);if(g.allin)BENCH=0};
+const setGeo=g=>{setMap(g.size||'s',g.map||'field',g.seed|0,g.pts);if(g.allin)BENCH=0};
 const blkd=(r,c)=>BLK.some(b=>b[0]===r&&b[1]===c);
 const inObs=(o,x,y,p)=>o.r?(x-o.x)*(x-o.x)+(y-o.y)*(y-o.y)<(o.r+p)*(o.r+p):x>o.x0-p&&x<o.x1+p&&y>o.y0-p&&y<o.y1+p;
 const hitObs=(x,y,p)=>OBS.some(o=>inObs(o,x,y,p));

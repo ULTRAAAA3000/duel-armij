@@ -50,7 +50,7 @@ rider:['Bear rider','Всадник','Leaps over the front row, the first blow i
 sapper:['Sapper','Сапёр','Triple damage to buildings and the citadel.','Втрое сильнее бьёт постройки и цитадель.'],
 bomber:['Bomb penguin','Пингвин с бомбой','Runs up and explodes. Explodes when killed, too.','Добегает и взрывается. Если убить, тоже взорвётся.'],
 drummer:['Drummer','Барабанщик','Everyone nearby strikes a third faster.','Все рядом с ним бьют на треть быстрее.'],
-thief:['Fox thief','Лис-воришка','Brings 1 gold for each kill, up to 3 per fight.','Приносит монету за каждого убитого, до 3 за бой.'],
+thief:['Fox thief','Лис-воришка','Brings 1 gold for each kill, up to 2 per fight, more on big maps.','Приносит монету за каждого убитого, до 2 за бой, на больших картах больше.'],
 archer:['Archer','Лучница','Every fourth shot hits three targets.','Каждый четвёртый выстрел сразу по трём целям.'],
 mage:['Mage','Маг','Throws fireballs that hurt a whole group.','Бросает огненный шар, он ранит целую группу.'],
 healer:['Healer','Лекарь','Heals the most wounded ally.','Лечит самого раненого союзника.'],

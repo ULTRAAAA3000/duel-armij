@@ -1,7 +1,7 @@
 // Сервер «Antarctic»: раздаёт игру, соединяет соперников, хранит аккаунты и рейтинг.
 import {DurableObject} from 'cloudflare:workers';
 import {GEMS,CORES,EXPN,EXPMAX,progNew,progFix,progOwn,progOpen,progUp,progWorth,baseUp,baseNew,baseWorth,expCores,expGems,LV0} from './prog.mjs'; // создаёт build.js из game/prog.js
-const json=o=>JSON.stringify(o),V=10,DAY=864e5;
+const json=o=>JSON.stringify(o),V=11,DAY=864e5;
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'content-type,authorization','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400'};
 const reply=(o,status=200)=>new Response(json(o),{status,headers:{...CORS,'content-type':'application/json','cache-control':'no-store'}});
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),enc=s=>new TextEncoder().encode(s),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc(s))),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -55,10 +55,10 @@ export class Rank extends DurableObject{
   if(path==='exp/end'){const t=this.one('SELECT * FROM exped WHERE uid=?',u.id);if(!t||t.id!==b.id)return{err:'gone',me:this.view(u)};const got=Array.isArray(b.got)?b.got.slice(0,EXPN).map(String):[],full=got.length===EXPN&&got[EXPN-1]==='boss';if(!got.every((k,i)=>Object.hasOwn(CORES,k)&&(k==='boss')===(i===EXPN-1)))return{err:'bad',me:this.view(u)};
    this.sql.exec('DELETE FROM exped WHERE uid=?',u.id);if(got.length&&(Date.now()-t.at<got.filter(k=>k!=='camp'&&k!=='cache').length*6000||!this.limit('x'+u.id,EXPDAY,DAY)))return{c:0,me:this.view(u)};
    const s=this.prog(u),c=expCores(got,t.st);s.c+=c;s.g+=expGems(full,t.st);if(full)s.x=Math.max(s.x,t.st);this.keep(u.id,s);return{c,me:this.view(this.one('SELECT * FROM users WHERE id=?',u.id))}}
-  if(path==='bot/start'){if(!BOT[b.diff])return{err:'bad'};const old=this.one('SELECT * FROM ticket WHERE uid=?',u.id);let n=u;if(old&&BOT[old.diff][1]<0)n=this.change(u.id,BOT[old.diff][1],0); /* брошенный матч считается поражением */
-   const id=rand(8);this.sql.exec('INSERT OR REPLACE INTO ticket VALUES(?,?,?,?)',u.id,id,b.diff,Date.now());return{id,me:this.view(n)}}
+  if(path==='bot/start'){if(!BOT[b.diff])return{err:'bad'};const old=this.one('SELECT * FROM ticket WHERE uid=?',u.id);let n=u;if(old&&old.id[0]!=='z'&&BOT[old.diff][1]<0)n=this.change(u.id,BOT[old.diff][1],0); /* брошенный матч считается поражением */
+   const id=(b.free?'z':'')+rand(8);this.sql.exec('INSERT OR REPLACE INTO ticket VALUES(?,?,?,?)',u.id,id,b.diff,Date.now()); /* z: режим без кубков, только кристаллы */return{id,me:this.view(n)}}
   if(path==='bot/end'){const t=this.one('SELECT * FROM ticket WHERE uid=?',u.id);if(!t||t.id!==b.id)return{d:0,me:this.view(u)};this.sql.exec('DELETE FROM ticket WHERE uid=?',u.id);
-   const win=b.w===1,draw=b.w===2,today=Math.floor(Date.now()/DAY),got=u.day===today?u.botcups:0;let d=draw?0:BOT[t.diff][win?0:1];if(win&&Date.now()-t.at<45000)d=0;if(d>0){d=Math.min(d,Math.max(0,BOTCAP-got));this.sql.exec('UPDATE users SET day=?,botcups=? WHERE id=?',today,got+d,u.id)}
+   const win=b.w===1,draw=b.w===2,today=Math.floor(Date.now()/DAY),got=u.day===today?u.botcups:0;let d=draw||t.id[0]==='z'?0:BOT[t.diff][win?0:1];if(win&&Date.now()-t.at<45000)d=0;if(d>0){d=Math.min(d,Math.max(0,BOTCAP-got));this.sql.exec('UPDATE users SET day=?,botcups=? WHERE id=?',today,got+d,u.id)}
    const g=win&&Date.now()-t.at>=45000?GEMS[t.diff]:0;if(g)this.gems(u.id,g);const n=this.change(u.id,d,draw?2:win?1:0);return{d:n.cups-u.cups,g,me:this.view(n)}}
   return{err:'bad'}}
  /* итог сетевого матча: w=0 или 1 победитель, 2 ничья */
@@ -98,15 +98,18 @@ export class Room extends DurableObject{
   const left=s.at+36e5-Date.now();if(left>0)await this.ctx.storage.setAlarm(Date.now()+left+1000);else await this.wipe()}
  /* матч окончен: кубки меняются, только если подбор случайный и оба вошли в аккаунт */
  async finish(w){const s=this.s;if(!s||s.done)return;if(!this.rs)return this.toLobby();s.done=true;await this.save();const u=s.who||[];let r=null,why=null;if(!s.ranked)why='friend';else if(u[0]==null||u[1]==null)why='guest';else if(s.bad)why='bad';else r=await rank(this.env).result(u[0],u[1],w);for(const i of[0,1])this.to(i,{t:'cups',...(r?r[i]:{d:0,why})})}
- pickMap(m){const s=this.s;if(['s','m','l'].includes(m.size))s.size=m.size;if(['rand','field','river','rocks','lake','canyon'].includes(m.map))s.map=m.map;if(['usual','ban','all'].includes(m.mode))s.mode=m.mode}
+ pickMap(m){const s=this.s;if(['s','m','l'].includes(m.size))s.size=m.size;if(['rand','field','river','rocks','lake','canyon'].includes(m.map))s.map=m.map;if(['usual','ban','all','draft','pole'].includes(m.mode))s.mode=m.mode;if(Array.isArray(m.pts)&&m.pts.length<3&&m.pts.every(k=>['gun','store','spring','light'].includes(k)))s.pts=[...new Set(m.pts)];if(s.mode==='pole'&&s.size==='s')s.size='m'}
  /* гость ушёл: место снова свободно */
  drop(){const s=this.s;for(const k of['tok','heroes','names','cups','who','own'])s[k].length=1;s.ready=false;s.draft=null}
  /* матч с другом закончился: комната с тем же кодом снова ждёт кнопку */
  async toLobby(){const s=this.s,n=s.tok.length;Object.assign(s,{started:false,ready:false,draft:null,army:[null,null],hp:null,f:null,end:[null,null],res:null,bad:false,done:false,own:Array(n).fill(null),seed:crypto.getRandomValues(new Int32Array(1))[0],at:Date.now()});await this.save();this.lobby()}
  /* игрок вышел из комнаты: она остаётся за вторым, и он становится хозяином */
  async exit(i){const s=this.s;for(const o of this.socks(i))o.serializeAttachment(null);/* вышли все: код ещё час действует, по нему можно войти снова */for(const k of['tok','heroes','names','cups','who'])s[k].splice(i,1);if(i===0)for(const o of this.socks(1))o.serializeAttachment({i:0});return this.toLobby()}
- lobby(){const s=this.s,d=s.draft;for(const i of[0,1])this.to(i,{mode:s.mode||'usual',draft:d?{step:d.step,seed:s.seed,done:(d.step===1?d.b:d.p).map(x=>!!x),my:d.step===1?d.b[i]:d.p[i],bans:d.bans}:null,t:'lobby',s:i,names:s.names,cups:s.cups,size:s.size,map:s.map,ready:s.ready,here:[0,1].map(k=>this.socks(k).length>0)})}
- begin(i){const s=this.s;return{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,friend:!this.rs,lv:s.lv,size:s.mode==='all'?'l':s.size,map:s.map,mode:s.mode||'usual',allow:s.allow,ban:s.draft?s.draft.bans.u:[]}}
+ /* драфт: выборы прошлых шагов видны обоим, козырь соперника скрыт (-1) */
+ hist(i){return this.s.draft.h.map((l,k)=>l.map((v,n)=>n===5&&k!==i?-1:v))}
+ step(){const s=this.s,d=s.draft;for(const i of[0,1]){d.h[i].push(d.p[i]);d.p[i]=null}d.step++;d.at=Date.now()}
+ lobby(){const s=this.s,d=s.draft;for(const i of[0,1])this.to(i,{mode:s.mode||'usual',pts:s.pts||[],draft:d&&d.kind==='d'?{kind:'d',step:d.step,seed:s.seed,done:d.p.map(x=>x!==null),h:this.hist(i)}:d?{step:d.step,seed:s.seed,done:(d.step===1?d.b:d.p).map(x=>!!x),my:d.step===1?d.b[i]:d.p[i],bans:d.bans}:null,t:'lobby',s:i,names:s.names,cups:s.cups,size:s.size,map:s.map,ready:s.ready,here:[0,1].map(k=>this.socks(k).length>0)})}
+ begin(i){const s=this.s;return{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,friend:!this.rs,lv:s.lv,size:s.mode==='all'?'l':s.size,map:s.map,mode:s.mode||'usual',allow:s.allow,ban:s.draft&&s.draft.bans?s.draft.bans.u:[],pts:s.pts||[],dr:s.draft&&s.draft.kind==='d'?this.hist(i):undefined}}
  async launch(){const s=this.s,u=this.rs&&this.rs.uids;s.started=true;s.at=Date.now();s.ranked=!!u&&(u[0]===s.who[0]&&u[1]===s.who[1]||u[1]===s.who[0]&&u[0]===s.who[1]);
   /* рейтинговый бой: только свои герои и своя прокачка. С другом открыты все, прокачка выключена */
   s.lv=[LV0(),LV0()];s.allow=this.rs?[[],[]]:undefined;if(s.ranked)for(const i of[0,1]){const o=s.own[i];if(!o)continue;if(!progOwn(o,s.heroes[i]))s.heroes[i]='guard';s.lv[i]=o.h[s.heroes[i]];s.allow[i]=o.n}delete s.own;await this.save();for(const i of[0,1])this.to(i,this.begin(i))}
@@ -133,6 +136,11 @@ export class Room extends DurableObject{
   /* комната до боя: хозяин меняет карту и начинает, гость говорит, что готов. Герой соперника никому не показывается */
   if(!s.started){
    const d=s.draft,id=x=>typeof x==='string'&&/^\w{1,20}$/.test(x);
+   if(d&&d.kind==='d'&&m.t!=='leave'){ /* драфт: каждый шаг оба выбирают одновременно; за пропавшего через 25 секунд ходит сервер */
+    const n3=x=>Number.isInteger(x)&&x>=0&&x<3,tri=d.step>0&&d.step<5;if(m.k!==d.step)return;
+    if(m.t==='dp'){if(d.p[i]!==null||!(tri?Array.isArray(m.v)&&m.v.length===2&&m.v.every(n3)&&m.v[0]!==m.v[1]:n3(m.v)))return;d.p[i]=tri?[m.v[0],m.v[1]]:m.v}
+    else if(m.t==='dlate'){if(d.p[i]===null||d.p[1-i]!==null||Date.now()-d.at<25000)return;const a=crypto.getRandomValues(new Uint8Array(1))[0]%3;d.p[1-i]=tri?[a,(a+1)%3]:a}
+    else return;if(d.p[0]!==null&&d.p[1]!==null)this.step();s.at=Date.now();if(d.step===6)return this.launch();await this.save();return this.lobby()}
    if(d&&m.t!=='leave'){ /* блокировки: сначала запреты обоих, потом тайный выбор героя */
     if(m.t==='ban'&&d.step===1){if(m.v!==null&&!(m.v&&id(m.v.h)&&Array.isArray(m.v.u)&&m.v.u.length===3&&m.v.u.every(id)&&new Set(m.v.u).size===3))return;d.b[i]=m.v&&{h:m.v.h,u:m.v.u};if(d.b[0]&&d.b[1]){d.bans={h:d.b.map(b=>b.h),u:d.b.flatMap(b=>b.u)};d.step=2}}
     else if(m.t==='pick'&&d.step===2){if(m.h!==null&&(!id(m.h)||d.bans.h.includes(m.h)))return;d.p[i]=m.h;if(d.p[0]&&d.p[1]){s.heroes=[...d.p];return this.launch()}}
@@ -140,7 +148,7 @@ export class Room extends DurableObject{
    if(m.t==='hero'){s.heroes[i]=String(m.h||'').slice(0,20);s.at=Date.now();return this.save()}
    if(m.t==='set'&&i===0){this.pickMap(m);s.ready=false;s.at=Date.now();await this.save();return this.lobby()}
    if(m.t==='ready'&&i===1){s.ready=!!m.on;s.at=Date.now();await this.save();return this.lobby()}
-   if(m.t==='go'&&i===0){if(s.tok.length===2&&s.ready&&this.socks(1).length){if(s.mode!=='ban')return this.launch();s.draft={step:1,b:[null,null],p:[null,null],bans:null};s.at=Date.now();await this.save()}return this.lobby()}
+   if(m.t==='go'&&i===0){if(s.tok.length===2&&s.ready&&this.socks(1).length){if(s.mode==='draft'){s.draft={kind:'d',step:0,p:[null,null],h:[[],[]],at:Date.now()};s.at=Date.now();await this.save();return this.lobby()}if(s.mode!=='ban')return this.launch();s.draft={step:1,b:[null,null],p:[null,null],bans:null};s.at=Date.now();await this.save()}return this.lobby()}
    if(m.t==='leave')return this.exit(i);
    return}
   if(m.t==='away')return this.to(1-i,{t:'away',on:!!m.on});

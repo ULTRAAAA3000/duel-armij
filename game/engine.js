@@ -14,7 +14,7 @@ rider:{cost:3,row:1,hp:425,atk:34,cd:1,rng:17,spd:52},
 sapper:{cost:2,row:1,hp:510,atk:34,cd:1,rng:17,spd:36},
 bomber:{cost:2,row:1,hp:410,atk:10,cd:1,rng:17,spd:62},
 drummer:{cost:3,row:1,hp:260,atk:15,cd:1.1,rng:52,spd:24},
-thief:{cost:2,row:1,hp:420,atk:39,cd:.8,rng:17,spd:44},
+thief:{cost:2,row:1,hp:330,atk:32,cd:.8,rng:17,spd:44},
 archer:{cost:2,row:2,hp:102,atk:10.4,cd:1,rng:80,spd:24},
 mage:{cost:3,row:2,hp:120,atk:12.6,cd:1.3,rng:66,spd:22},
 healer:{cost:2,row:2,hp:155,atk:11,cd:1.2,rng:64,spd:24},
@@ -50,12 +50,12 @@ gladi:{cost:3,row:0,hp:320,atk:22,cd:1.05,rng:17,spd:30},
 snowball:{cost:3,row:0,hp:330,atk:20,cd:1.1,rng:17,spd:25},
 jarl:{cost:4,row:0,hp:380,atk:26,cd:1.1,rng:17,spd:28},
 crab:{cost:3,row:0,hp:375,atk:23,cd:1.1,rng:17,spd:24},
-wolf:{cost:2,row:1,hp:500,atk:34,cd:.85,rng:17,spd:50},
+wolf:{cost:2,row:1,hp:410,atk:29,cd:.85,rng:17,spd:50},
 harpy:{cost:3,row:1,hp:430,atk:36,cd:.9,rng:17,spd:48},
 lantern:{cost:3,row:1,hp:620,atk:27,cd:1.1,rng:17,spd:24},
 rocket:{cost:4,row:1,hp:300,atk:24,cd:1,rng:17,spd:36},
 were:{cost:4,row:1,hp:375,atk:26,cd:.95,rng:17,spd:36},
-hedge:{cost:2,row:1,hp:700,atk:28,cd:1,rng:17,spd:32},
+hedge:{cost:2,row:1,hp:580,atk:25,cd:1,rng:17,spd:32},
 slinger:{cost:2,row:2,hp:138,atk:12,cd:1,rng:70,spd:26},
 sniper:{cost:4,row:2,hp:88,atk:30,cd:2.8,rng:112,spd:18},
 herbal:{cost:3,row:2,hp:200,atk:16,cd:1.2,rng:62,spd:23},
@@ -119,7 +119,9 @@ const foeP=p=>G.p[0]===p?G.p[1]:G.p[0],lost=p=>foeP(p).out;
 /* клетка доступна: своя и не захвачена врагом, либо захваченная мной в его первом ряду (r=-1) */
 const ownCell=(p,r,c)=>r===-1?p.out.includes(c):r>=0&&r<ROWS&&!blkd(r,c)&&!(r===0&&lost(p).includes(c));
 const cap=p=>G.allin?COLS*ROWS:K.cap(G.round)+K.capB*(has(p,'cap')+2*has(p,'xcap')+(p.hero==='general'?1:0)),bcap=p=>G.allin?COLS*ROWS:K.bcap(G.round)+K.bcapB*(has(p,'bcap')+(p.hero==='mason'?1:0)),kN=n=>Math.round(n*K.k);
-const deal=p=>{p.shop=Array.from({length:K.shop},()=>{const t=pick(G.pool);return t==='conq'&&(G.round<2||Math.random()<.45)?pick(G.pool.filter(x=>x!=='conq')):t})};
+/* в драфте у каждого свой отряд, в остальных режимах набор бойцов общий */
+const poolP=p=>p.pool||G.pool;
+const deal=p=>{p.shop=Array.from({length:K.shop},()=>{const L=poolP(p),t=pick(L);return t==='conq'&&(G.round<2||Math.random()<.45)?pick(L.filter(x=>x!=='conq')):t})};
 function pay(p,extra=0){
  if(G.allin){p.offer=null;p.order='charge';return}
  if(G.round===1&&p.bs)p.gold+=kN(p.bs[3]);
@@ -196,7 +198,7 @@ const BCOL={blower:.33,igloo:.33,horn:0,mine:1,coil:.4,portal:.7,gen:1,geyser:.6
 function build(p,t,at){
  if(p.gold<BL[t].cost&&!G.allin)return'gold';if(p.blds.length>=bcap(p))return'cap';if(['barracks','mine'].includes(t)&&p.blds.some(b=>b.type===t))return'one';if(!canBld(p).includes(t))return'gold';
  if(at){if(!at.f||at.r<0)return'field';if(!ownCell(p,at.r,at.c))return'lost';if(atF(p,at.r,at.c))return'taken'}
- const b={id:uid++,type:t,hp:1,r:-9,c:0,nw:G.round},q=at||bldCell(p,b);if(!q)return'room';if(t==='decoy')b.as=pick(G.pool);
+ const b={id:uid++,type:t,hp:1,r:-9,c:0,nw:G.round},q=at||bldCell(p,b);if(!q)return'room';if(t==='decoy')b.as=pick(poolP(p));
  p.blds.push(b);if(!keepPass(p,()=>{b.r=q.r;b.c=q.c})){p.blds.pop();return'seal'}
  if(!G.allin)p.gold-=BL[t].cost;if(t==='barracks')p.disc=2;return{b}}
 const fixCost=b=>b.hp>=.995?0:Math.max(1,Math.ceil(BL[b.type].cost*(1-b.hp)*.5));
@@ -204,7 +206,7 @@ const scrap=b=>b.nw===G.round?BL[b.type].cost:b.hp<=0?0:Math.floor(BL[b.type].co
 function fix(p,b){const c=fixCost(b);if(p.gold<c)return false;p.gold-=c;b.hp=1;return true}
 function raze(p,b){p.gold+=scrap(b);p.blds=p.blds.filter(v=>v!==b);if(b.type==='barracks')p.disc=0}
 function fill(p){let n=0;for(const u of bench(p).sort((a,b)=>b.star-a.star)){if(field(p).length>=cap(p))break;const q=freeCell(p,u.type);if(q){Object.assign(u,{f:true},q);n++}}return n}
-const armyOf=p=>({hero:p.hero,lv:p.lv,...(p.bs?{bs:p.bs}:{}),boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c,...(u.mul?{mul:u.mul}:{})})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as,...(b.rot?{rot:1}:{})}))});
+const armyOf=p=>({hero:p.hero,lv:p.lv,...(p.bs?{bs:p.bs}:{}),boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c,...(u.mul?{mul:u.mul}:{}),...(PTS.length&&PTS[u.pt]?{pt:u.pt}:{})})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as,...(b.rot?{rot:1}:{})}))});
 /* что враг увидит в следующем раунде: обманка выглядит бойцом, ловушки не видно */
 const scoutOf=a=>[...a.units,...a.blds.map(b=>b.type==='decoy'?{type:b.as,star:1,r:b.r,c:b.c,fake:1}:{type:b.type,b:1,r:b.r,c:b.c,rot:b.rot?1:0,fake:b.type==='trap'?1:0})];
 
@@ -236,7 +238,7 @@ function botPrep(p,smart){
  for(const u of all)if(best.length<cap(p)&&!(u.type==='healer'&&best.filter(v=>v.type==='healer').length>=kN(2)&&all.length>cap(p)))best.push(u);
  for(const u of best){const q=smart?freeCell(p,u.type,1):spread();if(q)Object.assign(u,{f:true},q)}
  let c=0;for(const u of bench(p)){if(c<BENCH)u.c=c++;else sell(p,u)}
- if(smart)polish(p)}
+ if(smart)polish(p);botFlags(p,G.diff||(smart?'norm':'easy'))}
 /* умный бот пробует перестановки и оставляет те, где больше построений */
 function polish(p){const sc=()=>formations(armyOf(p)).reduce((a,f)=>a+f.on.length,0);let best=sc();const F=field(p);if(F.length<2)return;for(let i=0;i<kN(40);i++){const a=pick(F),b=pick(F.filter(v=>v!==a));if(Math.abs(U[a.type].row-U[b.type].row)>1)continue;const sw=()=>{const r=a.r,c=a.c;a.r=b.r;a.c=b.c;b.r=r;b.c=c};sw();const n=sc();if(n>best)best=n;else sw()}}
 
@@ -280,7 +282,7 @@ function statOf(p,type,star=1,fs=[]){
  return o}
 
 /* ---------- Бой ---------- */
-const FXV={burst(){},say(){},ring(){},snd(){},bolt(){},shake(){},beam(){},act(){},hero(){}}; /* картинка подменяет эти функции */
+const FXV={burst(){},say(){},ring(){},snd(){},bolt(){},shake(){},beam(){},act(){},hero(){},ray(){},cap(){}}; /* картинка подменяет эти функции */
 const rr=()=>{B.rs=(B.rs+0x6D2B79F5)|0;let t=Math.imul(B.rs^B.rs>>>15,1|B.rs);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const cell=(side,r,c)=>r===-1?cell(1-side,0,c):({x:6+c*CW+CW/2,y:side?MID-GAP/2-10-r*CH:MID+GAP/2+10+r*CH});
 const sq=(x,y)=>Math.sqrt(x*x+y*y),dist=(a,b)=>sq(a.x-b.x,a.y-b.y);
@@ -291,11 +293,11 @@ const two=v=>[v,v];
 function makeBattle(a,round,seed,cit){
  eid=1;const bo=a.map(q=>{const o={};for(const b of q.boons||[])o[b]=(o[b]||0)+1;return o});
  B={bs:a.map(q=>Array.isArray(q.bs)?q.bs:[0,0,0,0,0]),lv:a.map(q=>lvOf(q.hero,q.lv)),t:0,tick:0,rs:seed|0,round,hero:a.map(q=>q.hero),bo,u:[],shots:[],zones:[],en:a.map(q=>(q.hero==='oracle'?50:25)+(q.bs?6*q.bs[4]:0)),gt:[2,2.3],used:[0,0],ht:[.8,.9],hsw:[0,0],kills:[0,0],citgod:two(0),rage:two(0),rally:two(0),vamp:two(0),slow:two(0),haste:two(0),mark:two(0),mute:two(0),over:two(0),aur:two(0),weak:two(0),blind:two(0),reborn:two(0),cit:[...cit],cit0:[...cit],max:a.map(q=>citOf(q.bs)),chit:two(0),fell:[[],[]],back:two(0),siege:0,win:null,jobs:[]};
- B.ord=a.map(q=>q.order||'charge');B.forms=a.map(formations);B.loot=[0,0];B.grab=[0,0];B.taken=a.map(q=>q.blds.filter(b=>b.r===0).map(b=>b.c));
+ B.ord=a.map(q=>q.order||'charge');B.forms=a.map(formations);B.pts=PTS.map(q=>({...q,pole:1,hp:1,own:null,pr:0,by:null,con:false,t:0}));B.ch=G&&G.p?G.p.map(p=>p.glow||0):[0,0];B.rays=[0,0];B.loot=[0,0];B.grab=[0,0];B.taken=a.map(q=>q.blds.filter(b=>b.r===0).map(b=>b.c));
  const buff=(e,s,src)=>{for(const f of B.forms[s])if(f.on.includes(src)){const m=FORM[f.k].m;if(m.hp){e.hp*=m.hp;e.max*=m.hp}for(const k of['atk','spd','as','pow','dr'])if(m[k])e[k]*=m[k];if(m.rng)e.rng+=m.rng;if(m.sh)e.sh+=e.max*m.sh}};
  for(const s of[0,1]){
   for(const u of a[s].units){const q=cell(s,u.r,u.c),e=ent(u.type,s,q.x,q.y,mult(u.star)*(u.mul||1),{star:u.star,jump:u.type==='rogue'?.35:u.type==='rider'?.2:u.type==='rocket'?.9:0,ch:['rider','harpoon','muskox'].includes(u.type)?1:0});
-   if(bo[s].shield)e.sh+=e.max*.12*bo[s].shield;if(B.hero[s]==='guard'&&u.r===0)e.sh+=e.max*.14;buff(e,s,u);if(B.hero[s]==='beast')e.spd*=1.2;if(B.ord[s]==='charge'){e.spd*=1.15;e.atk*=1.09}if(B.hero[1-s]==='tide')e.chill=4;e.n0=1;B.u.push(e);if(u.type==='musher')for(const i of[-1,1])summon('husky',s,q.x+i*9,q.y+(s?-4:4),mult(u.star),{ill:0,up:1,pet:1})}
+   if(bo[s].shield)e.sh+=e.max*.12*bo[s].shield;if(B.hero[s]==='guard'&&u.r===0)e.sh+=e.max*.14;buff(e,s,u);if(B.hero[s]==='beast')e.spd*=1.2;if(B.ord[s]==='charge'){e.spd*=1.15;e.atk*=1.09}if(B.hero[1-s]==='tide')e.chill=4;e.n0=1;if(B.pts[u.pt]){e.pt=u.pt;e.jump=0}B.u.push(e);if(u.type==='musher')for(const i of[-1,1])summon('husky',s,q.x+i*9,q.y+(s?-4:4),mult(u.star),{ill:0,up:1,pet:1})}
   for(const b of a[s].blds){const q=cell(s,b.r,b.c),e=ent(b.type,s,q.x,q.y,bmul(round),{bid:b.id,as:b.as,rot:b.rot?1:0,t:b.type==='catapult'?2:.5});e.hp=e.max*b.hp;buff(e,s,b);if(B.hero[s]==='runes'&&b.type!=='trap')e.sh+=e.max*.35;B.u.push(e)}
   for(const d of B.u)if(d.side===s&&d.type==='dome')for(const v of B.u)if(v.side===s&&v!==d&&v.type!=='trap'&&dist(d,v)<33)v.sh+=65*bmul(round);
   for(let i=0,n=3*(bo[s].xpeng||0);i<n;i++)summon('penguin',s,CX+(i-(n-1)/2)*17,MID+(s?-1:1)*(GAP/2+22),.8+.26*round);if(bo[s].xgiant){const l=B.u.filter(u=>u.side===s&&!u.bld&&!u.up).sort((p,q)=>q.max*q.atk-p.max*p.atk).slice(0,bo[s].xgiant*kN(1));for(const u of l){u.giant=1;u.hp*=1.9;u.max*=1.9;u.atk*=1.35}}
@@ -324,7 +326,7 @@ function hurt(v,d,src,big){
  if(v.hp<=0){v.hp=0;v.dead=.001;FXV.burst(v.x,v.y,v.bld?['#a9cfe6','#6fa3c7','#fff']:['#fff','#1c1420',v.side?'#e8492f':'#3f86ee'],v.bld?18:12);FXV.snd('die');
   if(!v.bld){B.kills[foe]++;gain(foe,U[v.type].hid?2:B.hero[foe]==='necro'?10:6);
    if(v.type==='bomber'&&!v.done)blow(v);if(v.boss){boom(v.x,v.y,46,60,v.side,1,ICE);FXV.shake()}
-   if(src&&src.type==='thief'&&B.loot[src.side]<kN(3)){B.loot[src.side]++;FXV.say(src.x,src.y,'+1','#ffc83d',true)}
+   if(src&&src.type==='thief'&&B.loot[src.side]<kN(2)){B.loot[src.side]++;FXV.say(src.x,src.y,'+1','#ffc83d',true)}
    if(v.type==='conq'&&!v.ill&&!v.charm&&(v.side?v.y>MID-2:v.y<MID-6)){B.grab[v.side]+=v.star;FXV.ring(v.x,v.y,16,'#ffc83d');FXV.snd('cast')}
    if(v.type==='spirit'&&!v.ill&&!v.up)for(const i of[-1,1])summon('ghost',v.side,v.x+i*9,v.y,v.m*.5,{star:1,ill:1,life:9});
    if(v.type==='icekn'){for(const w of inR(v.x,v.y,20,foe))if(!w.bld)frz(w,1.1);FXV.ring(v.x,v.y,20,'#bfeaff')}
@@ -414,7 +416,27 @@ function botCast(s,lvl=2){if(!B||B.t<1.2||B.win!==null||B.tick%12)return;const h
  if(E<(B.used[s]||B.t>9?35:lvl===2?75:50))return;
  if(['druid','chrono','guard','abbot','phoenix','cook'].includes(h)){if(m.some(u=>u.hp<u.max*.5))act(s,1);return}
  if(h==='yeti'&&!en.some(v=>s?v.y<MID+2:v.y>MID-2))return;act(s,1)}
-function pickT(u){const es=1-u.side,sap=u.type==='sapper';const ord=B.ord[u.side];let best=null,bd=1e9;
+/* ---------- Полюс: точки на льду ----------
+   Кто простоял в круге cap секунд без врагов, берёт точку и держит её, даже если ушёл. Каждый бой точки снова ничьи, а Сияние копится весь матч. */
+const POLE={cap:4,r:22,need:40,ray:.2,gun:34,gunT:4,near:54,spring:.018,store:()=>Math.round(3*K.k/1.6)};
+function poleStep(dt){for(const q of B.pts){const n=[0,0];for(const u of B.u)if(!u.bld&&u.hp>0&&!u.ill&&u.leap<=0&&dist(u,q)<POLE.r)n[u.side]++;q.con=n[0]>0&&n[1]>0;
+  if(!q.con&&(n[0]||n[1])){const s=n[0]?0:1;if(q.own!==s){if(q.by!==s){q.by=s;q.pr=0}q.pr+=dt*(1+.25*Math.min(2,n[s]-1));if(q.pr>=POLE.cap){q.own=s;q.pr=0;q.by=null;q.t=0;FXV.cap(q,s)}}else q.pr=0}
+  else if(!q.con&&q.pr>0)q.pr=Math.max(0,q.pr-dt*.5);
+  const s=q.own;if(s===null)continue;
+  if(q.k==='altar'){B.ch[s]+=dt;if(B.ch[s]>=POLE.need){B.ch[s]=0;B.rays[s]++;B.cit[1-s]=Math.max(0,B.cit[1-s]-CITMAX*POLE.ray);B.chit[1-s]=.5;FXV.ray(s,q)}}
+  else if(q.k==='gun'){q.t+=dt;if(q.t>=POLE.gunT){const c=cluster(s);if(c){q.t=0;q.sh=B.t;q.tx=c.x;FXV.snd('shot');const x=c.x,y=c.y,d=POLE.gun*smul(B.round);FXV.beam(q.x,q.y,x,y,'#ffb84a');boom(x,y,16*K.rk,d,s,1)}}}
+  else if(q.k==='spring'){for(const u of B.u)if(u.side===s&&!u.bld&&u.hp>0&&dist(u,q)<POLE.near){u.hp=Math.min(u.max,u.hp+u.max*POLE.spring*dt);u.warm=.2}}
+  else if(q.k==='light')for(const u of B.u)if(u.side!==s&&!u.bld&&u.hp>0&&dist(u,q)<POLE.near)u.dim=Math.max(u.dim,.3)}}
+/* боец с вымпелом: идёт к своей точке, рядом с ней бьёт тех, кто мешает, а дойдя, стреляет во всех, до кого достаёт */
+function pickP(u){const q=B.pts[u.pt],at=dist(u,q)<POLE.r;let b=null,m=1e9;for(const v of B.u){if(v.side===u.side||v.hp<=0||v.type==='trap'||v.bld&&dist(v,q)>40)continue;const d=dist(u,v);if((dist(v,q)<46||d<30||at&&d<=u.rng)&&d<m){m=d;b=v}}return b||q}
+/* бот раздаёт вымпелы: лёгкий по одному, обычный поровну, сложный смотрит, куда игрок ходил в прошлом бою */
+function botFlags(p,diff){for(const u of p.units)delete u.pt;if(!PTS.length)return;const F=field(p).sort((a,b)=>U[a.type].row-U[b.type].row||b.star-a.star),N=PTS.length,mid=N>>1,ord=PTS.map(q=>q.i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||rnd(1)-.5),want=Array(N).fill(0),put=i=>want[i]++;
+ let n=diff==='easy'?Math.min(N,F.length):Math.round(F.length*(diff==='hard'?.8:.6));const last=diff==='hard'&&foeP(p).lastPt;
+ if(last&&last.length===N&&last.some(Boolean)){for(const i of[...ord].sort((a,b)=>(a===mid?-2:last[a])-(b===mid?-2:last[b])))for(let k=last[i]+1;k>0&&n>0;k--,n--)put(i)}
+ for(let k=0;n>0;n--,k++)put(ord[k%N]);
+ for(const u of F){const i=ord.filter(i=>want[i]>0).sort((a,b)=>want[b]-want[a])[0];if(i===undefined)break;want[i]--;u.pt=i}}
+const ptCount=a=>PTS.map(q=>a.units.filter(u=>u.pt===q.i).length);
+function pickT(u){if(u.pt!=null&&!B.siege&&B.t<30+K.tl)return pickP(u);const es=1-u.side,sap=u.type==='sapper';const ord=B.ord[u.side];let best=null,bd=1e9;
  for(const v of B.u){if(v.side!==es||v.hp<=0||v.type==='trap')continue;let d=dist(u,v);if(v.type==='decoy')d*=.65;else if(v.bld)d=sap?d*.75:d*1.5+14;else if((u.type==='harpy'||u.type==='sniper')&&U[v.type].row===2)d*=.35;if(B.siege&&v.bld)d+=60;if(!u.bld&&!B.siege){if(ord==='siege')d=v.bld?d*.7:d*1.15;if(ord==='hunt'&&!v.bld)d*=.45+.55*Math.min(1,v.hp/320)}if(d<bd){bd=d;best=v}}
  if(!u.bld){const c=cen(u,es);let d=dist(u,c);d=B.siege?d*.4:sap?d*.8+10:ord==='siege'?d*.95+8:d*1.5+18;if(d<bd)best=c}
  return best}
@@ -428,6 +450,7 @@ function step(){
   if(B.bo[s].xvolt&&B.win===null&&B.tick%210===100)for(let i=0;i<kN(1)*B.bo[s].xvolt;i++)B.jobs.push({t:B.t+i*.12,k:'bolt',s,d:30*smul(B.round)});
   /* герой на стене цитадели стреляет сам */
   B.ht[s]-=dt;if(B.ht[s]<=0&&B.win===null){const h=B.hero[s],c={x:CX,y:CITY[s]},R=(h==='whaler'?98:70)*K.rk+(K.gap[KIND]-10)*.4,v=alive(1-s).filter(v=>dist(c,v)<=R).sort((a,b)=>dist(c,a)-dist(c,b));if(v[0]){B.ht[s]=1.15/(1+B.lv[s].speed);if(!B.hsw[s])B.hsw[s]=.3;const d=(h==='spy'?30:h==='gunner'?17:11)*smul(B.round)*(1+(B.bo[s].hero||0))*(1+B.lv[s].attack);for(const q of v.slice(0,Math.round(K.k)*(h==='storm'?2:1)))B.shots.push({x:CX,y:CITY[s],tg:q,d,k:'hero',h,side:s,v:150});FXV.snd('shot')}else B.ht[s]=.2}}
+ if(B.pts.length&&B.win===null)poleStep(dt);
  for(const j of B.jobs)if(!j.done&&B.t>=j.t){j.done=1;
   if(j.f)j.f();else if(j.k==='bolt'){const l=alive(1-j.s),v=l.length?l[Math.floor(rr()*l.length)]:null;if(v){FXV.bolt(v.x,v.y);hurt(v,j.d,null,true);v.stun=Math.max(v.stun,.6);FXV.snd('boom')}}
   else if(j.k==='meteor'){FXV.bolt(j.x,j.y,'#ff8a2a');boom(j.x,j.y,18*K.rk,j.d,j.s,1.5);FXV.shake()}
@@ -493,8 +516,9 @@ function step(){
   if(u.type==='herbal'&&u.ab<=0){const w=alive(u.side).filter(v=>v.hp<v.max*.8).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];if(w){u.ab=7;u.sw=1;B.zones.push({x:w.x,y:w.y,r:21,s:u.side,t:4,h:.045,d:0});FXV.ring(w.x,w.y,21,'#8cf07a');FXV.snd('heal')}}
   if(u.type==='bell'&&u.ab<=0&&d<130){u.ab=6;u.sw=1;for(const v of alive(u.side))if(dist(u,v)<62){v.burn=0;v.chill=0;v.dim=0;if(v.stun>0&&!v.nap){v.stun=0;v.ice=0}v.sh+=15*u.m}FXV.ring(u.x,u.y,62,'#ffc83d');FXV.snd('clang')}
   if(u.type==='astra'&&u.ab<=0){const c=cluster(u.side);if(c&&dist(u,c)<130){u.ab=6;u.sw=1;const x=c.x,y=c.y,s=u.side,q=46*u.m;FXV.ring(x,y,17,'#c9b6f2');later(.6,()=>{FXV.bolt(x,y,'#c9b6f2');boom(x,y,17,q,s,1,['#fff','#c9b6f2','#ffe58a'])});FXV.snd('cast')}}
-  const reach=u.rng+(e.cit?4:0),hid=u.rng>30&&u.type!=='cannon'&&!u.fly&&d<=reach&&!e.cit&&!seen(u,e);
-  if(u.type==='skier'&&!e.cit&&d<30&&(u.side?u.y>YT+4:u.y<YB-4)){const v=u.spd*sl*.8*dt;u.x=clamp(u.x-(e.x-u.x)/d*v,11,GW-11);u.y=clamp(u.y-(e.y-u.y)/d*v,YT,YB);u.walk+=dt*11*sl;u.mv=1;if(u.t<=0){u.t=u.cd;u.n++;shoot(u,e,u.atk,'arrow');FXV.snd('shot')}continue}
+  if(e.pole&&d<17){u.mv=0;u.think=Math.min(u.think,.2);continue}
+  const reach=e.pole?15:u.rng+(e.cit?4:0),hid=u.rng>30&&u.type!=='cannon'&&!u.fly&&d<=reach&&!e.cit&&!e.pole&&!seen(u,e);
+  if(u.type==='skier'&&!e.cit&&!e.pole&&d<30&&(u.side?u.y>YT+4:u.y<YB-4)){const v=u.spd*sl*.8*dt;u.x=clamp(u.x-(e.x-u.x)/d*v,11,GW-11);u.y=clamp(u.y-(e.y-u.y)/d*v,YT,YB);u.walk+=dt*11*sl;u.mv=1;if(u.t<=0){u.t=u.cd;u.n++;shoot(u,e,u.atk,'arrow');FXV.snd('shot')}continue}
   if(d>reach&&B.ord[u.side]==='hold'&&B.t<4&&!u.held&&d>38&&(u.side?u.y<MID-4:u.y>MID-4)){u.mv=0;if(u.hit>0)u.held=1}
   else if(d>reach||hid){const v=u.spd*sl*(rage||B.haste[u.side]>0?1.35:1)*dt,w=wayTo(u,e),dw=Math.max(.1,dist(u,w));u.x+=(w.x-u.x)/dw*v;u.y+=(w.y-u.y)/dw*v;u.walk+=dt*11*sl;u.mv=1}
   else{u.mv=0;
@@ -535,4 +559,4 @@ function step(){
 /* захват клеток: сначала отбиваем свои, потом берём чужие, не больше двух за бой и трёх всего */
 function conquer(){if(G.allin){B.grab=[[],[]];return}for(const s of[0,1]){if(B.win===s)B.grab[s]+=B.u.filter(u=>u.type==='conq'&&u.side===s&&u.hp>0&&!u.ill&&!u.charm).length;const p=G.p[s],q=G.p[1-s],got=[];
  for(let n=Math.min(K.grab,G.mode==='exp'?0:B.grab[s]);n>0;n--){if(q.out.length){got.push({c:q.out.pop(),back:1});continue}if(p.out.length>=K.own)break;const free=Array.from({length:COLS},(_,i)=>i).filter(c=>!p.out.includes(c)&&!B.taken[1-s].includes(c));if(!free.length)break;const c=free[hash(B.rs,s*7+n)%free.length];p.out.push(c);got.push({c})}B.grab[s]=got}}
-function settle(p,s){p.hp=G.allin||G.mode==='exp'?maxOf(p):Math.round(B.cit[s]);if(G.allin){for(const b of p.blds)b.hp=1;return}p.gold+=B.loot[s];for(const e of B.u)if(e.bid){const b=p.blds.find(q=>q.id===e.bid);if(!b)continue;if(e.type==='trap'){if(e.used)p.blds=p.blds.filter(q=>q!==b)}else b.hp=Math.round(e.hp/e.max*1000)/1000}}
+function settle(p,s){p.hp=G.allin||G.mode==='exp'?maxOf(p):Math.round(B.cit[s]);if(G.allin){for(const b of p.blds)b.hp=1;return}p.gold+=B.loot[s];if(B.pts.length){p.glow=B.ch[s];for(const q of B.pts)if(q.k==='store'&&q.own===s)p.gold+=POLE.store()}for(const e of B.u)if(e.bid){const b=p.blds.find(q=>q.id===e.bid);if(!b)continue;if(e.type==='trap'){if(e.used)p.blds=p.blds.filter(q=>q!==b)}else b.hp=Math.round(e.hp/e.max*1000)/1000}}
