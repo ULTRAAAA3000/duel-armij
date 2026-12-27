@@ -10,16 +10,17 @@
 </style>
 </head>
 <body>
-<div id="app">
- <section class="scr on" id="menu"><canvas id="scene"></canvas>
-  <div class="mtop"><button id="mAcc" class="chip"></button><div><button id="mGem" class="chip"></button><button id="mLang" class="chip" aria-label="Language"></button><button id="mSet" class="chip" data-t="settings"></button></div></div>
+<div id="app"><canvas id="scene"></canvas>
+ <section class="scr on" id="menu">
+  <div class="mtop"><button id="mAcc" class="chip"></button><div><button id="mCore" class="chip"></button><button id="mGem" class="chip"></button><button id="mLang" class="chip" aria-label="Language"></button><button id="mSet" class="chip" data-ta="settings"><img data-i="mgear" alt=""></button></div></div>
   <h1 id="logo" aria-label="Antarctic"></h1>
   <div id="mHero" class="v3" role="button" tabindex="0"></div>
   <nav>
    <button id="mCont" class="gold" data-t="resume" hidden></button>
    <button id="mPlay" class="hot"><span data-t="play"></span><small data-t="playSub"></small></button>
-   <div class="three"><button id="mBot" data-t="bots"></button><button id="mDuo" data-t="duo"></button><button id="mNet" data-t="friend"></button></div>
-   <div class="three"><button id="mHeroes" data-t="heroes"></button><button id="mRank" data-t="rating"></button><button id="mUnits" data-t="guide"></button></div>
+   <div class="duo2"><button id="mExp" class="tile"><img data-i="mexp" alt=""><span><b data-t="exp"></b><small id="mExpS"></small></span></button><button id="mMode" class="tile"><img data-i="mmode" alt=""><span><b data-t="modes"></b><small data-t="modesS"></small></span></button></div>
+   <div class="three"><button id="mBot" class="ic"><img data-i="mbot" alt=""><span data-t="bots"></span></button><button id="mDuo" class="ic"><img data-i="mduo" alt=""><span data-t="duo"></span></button><button id="mNet" class="ic"><img data-i="mnet" alt=""><span data-t="friend"></span></button></div>
+   <div class="four"><button id="mHeroes" class="ic"><img data-i="mhero" alt=""><span data-t="heroes"></span></button><button id="mBase" class="ic"><img data-i="mbase" alt=""><span data-t="base"></span></button><button id="mRank" class="ic"><img data-i="cup" alt=""><span data-t="rating"></span></button><button id="mUnits" class="ic"><img data-i="mbook" alt=""><span data-t="guide"></span></button></div>
   </nav>
  </section>
  <section class="scr page" id="setup">
@@ -30,6 +31,9 @@
   <div id="netBox"></div>
   <button class="hot big" id="start"></button>
  </section>
+ <section class="scr page" id="modes"><div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="modes"></h2></div><p class="note" data-t="modesD"></p><div id="modeBox"></div></section>
+ <section class="scr page" id="exp"><div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="exp"></h2><span id="xCore" class="cash"></span></div><div id="expBox"></div></section>
+ <section class="scr page" id="base"><div class="top"><button id="bBack" data-t="back"></button><h2 data-t="base"></h2><span id="bCore" class="cash"></span></div><div id="baseView"><canvas id="bcv"></canvas></div><div id="baseBox"></div></section>
  <section class="scr page" id="draft">
   <div class="top"><button id="dBack"></button><h2 id="dT"></h2></div>
   <p class="note" id="dD"></p><div id="dVs"></div><div id="dBody"></div>
@@ -57,11 +61,11 @@
  </section>
  <section class="scr" id="game">
   <div id="hud">
-   <div class="pl"><span class="pi"><img id="hi0" alt=""><i id="hl0" hidden></i></span><div><span><em id="hn0"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
+   <div class="pl"><span class="pi"><img id="hi0" alt=""><i id="hl0" hidden></i></span><div><span class="pn"><em id="hn0"></em><u id="hw0"></u></span><div class="bar"><s id="hs0"></s><i id="hb0"></i><b id="hp0"></b></div></div></div>
    <button id="mid"><span id="rnd"></span><b></b></button>
-   <div class="pl foe"><span class="pi"><img id="hi1" alt=""><i id="hl1" hidden></i></span><div><span><em id="hn1"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
+   <div class="pl foe"><span class="pi"><img id="hi1" alt=""><i id="hl1" hidden></i></span><div><span class="pn"><em id="hn1"></em><u id="hw1"></u></span><div class="bar"><s id="hs1"></s><i id="hb1"></i><b id="hp1"></b></div></div></div>
   </div>
-  <div id="stage"><canvas id="cv"></canvas><div id="zoom"><button id="zOut" aria-label="−">−</button><button id="zIn" aria-label="+">+</button></div><div id="call0" class="call"></div><div id="call1" class="call foe"></div><div id="toast" role="status"></div><div id="ban" role="status"></div></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="zoom"><button id="zOut" aria-label="−">−</button><button id="zIn" aria-label="+">+</button></div><div id="call0" class="call"></div><div id="call1" class="call foe"></div><div id="boss" hidden><b></b><div class="bar"><s></s><i></i></div></div><div id="toast" role="status"></div><div id="ban" role="status"></div></div>
   <div id="panel" class="prep">
    <div id="info"></div>
    <div id="prep"><div class="tac"><button id="ordB"></button><button id="frmB"></button></div><div id="shop"></div>
@@ -69,9 +73,13 @@
    <div id="fightp"><div id="spells"></div><div class="frow"><div id="cnt"></div><button id="spd"></button></div></div>
   </div>
  </section>
+ <div id="wipe" aria-hidden="true"><i></i><i></i><i></i></div>
+ <div id="clash" aria-hidden="true"></div>
  <div id="tip" role="tooltip"></div><img id="ghost" alt="" hidden>
  <div id="hand" class="over"></div><div id="end" class="over"></div><div id="sheet" class="over"></div>
+ <div id="load"><canvas id="lcv"></canvas><div class="lbar"><i id="lbi"></i></div><p id="ltip"></p></div>
 </div>
+@@VOICE@@
 <script>
 @@JS@@
 </script>

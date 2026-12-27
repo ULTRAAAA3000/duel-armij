@@ -15,3 +15,15 @@ function progUp(s,k,i){if(!progOwn(s,k)||!Number.isInteger(i)||i<0||i>=STATS.len
 /* сколько кристаллов вложено всего; null, если состояние испорчено */
 function progWorth(s){if(!s||typeof s!=='object'||!Number.isInteger(s.g)||s.g<0||!s.h||typeof s.h!=='object')return null;let n=s.g;for(const k of Object.keys(s.h)){const l=s.h[k];if(!STARTERS.includes(k)&&!Object.prototype.hasOwnProperty.call(PRICE,k)||!Array.isArray(l)||l.length!==STATS.length||l.some(v=>!Number.isInteger(v)||v<0||v>STATMAX))return null;n+=STARTERS.includes(k)?0:PRICE[k];for(const v of l)for(let i=0;i<v;i++)n+=STEP[i]}return n}
 const heroLv=l=>1+l.reduce((a,b)=>a+b,0);
+/* ---------- Своя база ---------- за ядра льда из экспедиций. c: ядра, b: уровни крепости, n: открытые постройки, x: сколько ступеней экспедиции пройдено */
+const BASEK=['hull','guns','mason','store','hearth'],BASEMAX=5,BSTEP=[12,25,45,75,110];
+const BPRICE={blower:20,igloo:25,horn:30,mine:35,coil:45,portal:55,gen:60,geyser:75};
+/* награда за шаг экспедиции: ядра за бой, сильного врага, находку и босса */
+const CORES={fight:3,elite:7,cache:2,camp:0,boss:25},EXPN=10,EXPMAX=10,coreK=st=>1+.15*(st-1);
+const progFix=s=>{s.c=s.c||0;s.b=s.b||BASEK.map(()=>0);s.n=s.n||[];s.x=s.x||0;return s};
+function baseUp(s,i){progFix(s);if(!Number.isInteger(i)||i<0||i>=BASEK.length||s.b[i]>=BASEMAX||s.c<BSTEP[s.b[i]])return false;s.c-=BSTEP[s.b[i]];s.b[i]++;return true}
+function baseNew(s,k){progFix(s);if(!Object.prototype.hasOwnProperty.call(BPRICE,k)||s.n.includes(k)||s.c<BPRICE[k])return false;s.c-=BPRICE[k];s.n.push(k);return true}
+/* сколько ядер вложено в базу; null, если состояние испорчено */
+function baseWorth(s){if(!s||typeof s!=='object')return null;if(s.c===undefined&&s.b===undefined&&s.n===undefined&&s.x===undefined)return 0;if(!Number.isInteger(s.c)||s.c<0||!Array.isArray(s.b)||s.b.length!==BASEK.length||s.b.some(v=>!Number.isInteger(v)||v<0||v>BASEMAX)||!Array.isArray(s.n)||new Set(s.n).size!==s.n.length||s.n.some(k=>!Object.prototype.hasOwnProperty.call(BPRICE,k))||!Number.isInteger(s.x)||s.x<0||s.x>EXPMAX)return null;let n=s.c;for(const v of s.b)for(let i=0;i<v;i++)n+=BSTEP[i];for(const k of s.n)n+=BPRICE[k];return n}
+/* ядра за поход: got это список пройденных точек */
+const expCores=(got,st)=>Math.round(got.reduce((a,k)=>a+(CORES[k]||0),0)*coreK(st)),expGems=(win,st)=>win?30+10*st:0;

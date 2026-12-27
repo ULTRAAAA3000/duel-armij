@@ -27,7 +27,7 @@ function setMap(size,kind,seed=0){MAPN++;
   for(let i=0;i<[0,2,4][big];i++){const c=Math.floor((i+R(i+60)%80/100)*COLS/[1,2,4][big]),r=1+R(i+80)%(ROWS-2);BLK.push([r,c]);for(const s of[0,1]){const q=cell(s,r,c);OBS.push({x:q.x,y:q.y,r:7,t:'rock',in:1})}}}
  NAV=OBS.length?{w:Math.ceil(GW/8),h:Math.ceil(2*MID/8),f:new Map(),free:null}:null;
  if(NAV){NAV.free=new Uint8Array(NAV.w*NAV.h);for(let j=0;j<NAV.h;j++)for(let i=0;i<NAV.w;i++){const x=i*8+4,y=j*8+4;NAV.free[j*NAV.w+i]=x>=8&&x<=GW-8&&y>=YT-6&&y<=YB+6&&!hitObs(x,y,5)?1:0}}}
-const setGeo=g=>setMap(g.size||'s',g.map||'field',g.seed|0);
+const setGeo=g=>{setMap(g.size||'s',g.map||'field',g.seed|0);if(g.allin)BENCH=0};
 const blkd=(r,c)=>BLK.some(b=>b[0]===r&&b[1]===c);
 const inObs=(o,x,y,p)=>o.r?(x-o.x)*(x-o.x)+(y-o.y)*(y-o.y)<(o.r+p)*(o.r+p):x>o.x0-p&&x<o.x1+p&&y>o.y0-p&&y<o.y1+p;
 const hitObs=(x,y,p)=>OBS.some(o=>inObs(o,x,y,p));

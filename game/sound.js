@@ -1,7 +1,7 @@
 /* ---------- Настройки, память, звук ---------- */
 const $=i=>document.getElementById(i);
 const store={get(k,d){try{const v=localStorage.getItem('ant3.'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{v===null?localStorage.removeItem('ant3.'+k):localStorage.setItem('ant3.'+k,JSON.stringify(v))}catch(e){}}};
-const SETD={lang:'en',sfx:70,music:35,vib:true,speed:1,nums:true,shake:true,parts:1,slow:true,auto:true,snow:true,spin:true};
+const SETD={lang:'en',sfx:70,music:35,voice:80,intro:true,vib:true,speed:1,nums:true,shake:true,parts:1,slow:true,auto:true,snow:true,spin:true};
 const SET=Object.assign({},SETD,store.get('set',{}));lang=LANGS.includes(SET.lang)?SET.lang:'en';
 const saveSet=()=>store.set('set',SET);
 let ac=null,mus=null,lastS={};
@@ -13,7 +13,7 @@ const sfx=k=>SND[k]&&beep(...SND[k]),buzz=n=>{if(SET.vib&&navigator.vibrate)try{
 const CHORD=[[57,60,64,71],[53,57,60,67],[48,55,60,64],[55,59,62,69]],hz=n=>440*Math.pow(2,(n-69)/12);
 let mStep=0,mNext=0,mFight=false;
 function note1(f,t,d,type,v){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(mus);o.start(t);o.stop(t+d+.02)}
-setInterval(()=>{if(!ac||ac.state!=='running'||!SET.music||document.hidden){mNext=0;return}if(!mus){mus=ac.createGain();mus.connect(ac.destination)}mus.gain.value=SET.music/100*.5;if(mNext<ac.currentTime)mNext=ac.currentTime+.05;
+setInterval(()=>{if(!ac||ac.state!=='running'||!SET.music||document.hidden){mNext=0;return}if(!mus){mus=ac.createGain();mus.connect(ac.destination)}mus.gain.value=SET.music/100*(Voice.cur?.2:.5);if(mNext<ac.currentTime)mNext=ac.currentTime+.05;
  while(mNext<ac.currentTime+.35){const c=CHORD[(mStep>>4)%4],s=mStep%16,sp=mFight?.15:.21,arp=[0,2,1,3,2,3,1,2,0,3,2,1,3,2,0,1][s];
   if(mFight||s%2===0||(mStep*7)%5===0)note1(hz(c[arp]+12+((mStep*5)%11===0?12:0)),mNext,mFight?.22:.7,'triangle',.09);if(s%8===0)note1(hz(c[0]-12),mNext,mFight?.5:1.6,'sine',.16);
   if(mFight){if(s%4===0)note1(s%8?90:62,mNext,.12,'square',.05);if(s%4===2)note1(hz(c[0]-12),mNext,.14,'triangle',.1)}else if(s===0)for(const n of c)note1(hz(n),mNext,3.2,'sine',.025);mNext+=sp;mStep++}},120);

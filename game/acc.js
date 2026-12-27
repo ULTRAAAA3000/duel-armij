@@ -2,23 +2,27 @@
 const SERVER='@@SERVER@@';
 const base=()=>SERVER||(/^https?:$/.test(location.protocol)&&window.DUEL_ONLINE?location.origin:'');
 const Acc={tok:store.get('tok',''),me:store.get('me',null),guest:store.get('guest','')||(()=>{const g='Guest'+(1000+Math.floor(Math.random()*99000));store.set('guest',g);return g})(),top:null,ws:null,
- local:store.get('prog',null)||progNew(),prog:()=>Acc.me&&Acc.me.p||Acc.local,
+ local:store.get('prog',null)||progNew(),prog:()=>progFix(Acc.me&&Acc.me.p||Acc.local),
  /* открыть героя (i не задано) или поднять характеристику */
  async spend(k,i){if(Acc.tok){const r=await Acc.api(i===undefined?'hero/open':'hero/up',{k,i});return r.err||''}const ok=i===undefined?progOpen(Acc.local,k):progUp(Acc.local,k,i);store.set('prog',Acc.local);accUi();return ok?'':'gems'},
+ /* база: k номер улучшения крепости или имя постройки */
+ async baseBuy(k){const up=typeof k==='number';if(Acc.tok){const r=await Acc.api(up?'base/up':'base/new',{k});return r.err||''}const ok=up?baseUp(Acc.local,k):baseNew(Acc.local,k);store.set('prog',Acc.local);accUi();return ok?'':'cores'},
+ /* итог похода: у гостя считаем здесь, у игрока с аккаунтом на сервере */
+ async expEnd(o,n,g,st){if(!Acc.tok){progFix(Acc.local);Acc.local.c+=n;Acc.local.g+=g;if(o.win)Acc.local.x=Math.max(Acc.local.x,st);store.set('prog',Acc.local);accUi();return true}const l=store.get('xpend',[]);l.push(o);store.set('xpend',l);const r=await Acc.api('exp/end',o);if(r.err!=='net')store.set('xpend',store.get('xpend',[]).filter(q=>q.id!==o.id));return!r.err||r.err},
  earn(n){Acc.local.g+=n;store.set('prog',Acc.local);accUi()},
  name:()=>Acc.me?Acc.me.name:Acc.guest,
  async api(path,body={}){if(!base())return{err:'net'};try{const c=new AbortController(),to=setTimeout(()=>c.abort(),12000),r=await fetch(base()+'/api/'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Acc.tok},body:JSON.stringify(body),signal:c.signal});clearTimeout(to);const o=await r.json();if(o.err==='session'&&Acc.tok&&path!=='logout'){Acc.set('',null)}else if(o.me)Acc.set(o.tok||Acc.tok,o.me);return o}catch(e){return{err:'net'}}},
  set(tok,m){Acc.tok=tok;Acc.me=m;store.set('tok',tok||null);store.set('me',m);accUi()},
  async refresh(){if(!Acc.tok||!base())return;await Acc.flush();await Acc.api('me')},
  /* итоги матчей с ботом, которые не дошли до сервера */
- async flush(){const l=store.get('pend',[]);while(l.length){const r=await Acc.api('bot/end',l[0]);if(r.err==='net')return;l.shift();store.set('pend',l)}},
+ async flush(){const l=store.get('pend',[]);while(l.length){const r=await Acc.api('bot/end',l[0]);if(r.err==='net')return;l.shift();store.set('pend',l)}const x=store.get('xpend',[]);while(x.length){const r=await Acc.api('exp/end',x[0]);if(r.err==='net')return;x.shift();store.set('xpend',x)}},
  async botStart(g){if(!Acc.tok)return;await Acc.flush();const r=await Acc.api('bot/start',{diff:g.diff});if(r.id){g.ticket=r.id;if(G===g)save()}},
  async botEnd(id,w){const l=store.get('pend',[]);l.push({id,w});store.set('pend',l);const r=await Acc.api('bot/end',{id,w});if(r.err!=='net')store.set('pend',store.get('pend',[]).filter(q=>q.id!==id));return r},
  live(on){if(!on){if(Acc.ws){Acc.ws.onclose=null;Acc.ws.close();Acc.ws=null}return}if(!base()||Acc.ws)return;const w=Acc.ws=new WebSocket(base().replace(/^http/,'ws')+'/ws/rank');w.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='top'){Acc.top=m.top;rankUi();if(Acc.tok)Acc.api('me')}};w.onclose=()=>{Acc.ws=null;if($('rank').classList.contains('on'))setTimeout(()=>$('rank').classList.contains('on')&&Acc.live(true),3000)}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cupI='<i class="cup"></i>',badge=c=>{const l=leagueOf(c);return`<span class="lg" style="--c:${l[3]}">${leagueN(l)}</span>`};
 const gemI='<i class="gem"></i>';
-function accUi(){const m=Acc.me;$('mGem').innerHTML=gemI+Acc.prog().g;if($('heroes').classList.contains('on'))heroUi(0);$('mAcc').innerHTML=m?`<b>${esc(m.name)}</b><span>${cupI}${m.cups} ${badge(m.cups)}</span>`:`<b>${esc(Acc.guest)}</b><span>${tr('signin')}</span>`;if($('rank').classList.contains('on'))rankUi()}
+function accUi(){const m=Acc.me;$('mGem').innerHTML=gemI+Acc.prog().g;$('mCore').innerHTML='<i class="corei"></i>'+Acc.prog().c;$('mCore').setAttribute('aria-label',tr('cores'));$('mGem').setAttribute('aria-label',tr('gems'));if($('base').classList.contains('on'))coresUi();if($('heroes').classList.contains('on'))heroUi(0);$('mAcc').innerHTML=m?`<b>${esc(m.name)}</b><span>${cupI}${m.cups} ${badge(m.cups)}</span>`:`<b>${esc(Acc.guest)}</b><span>${tr('signin')}</span>`;if($('rank').classList.contains('on'))rankUi()}
 let accMode='login';
 function accPage(msg=''){const b=$('accBox'),m=Acc.me;
  if(m){b.innerHTML=`<p class="hi">${tr('signedAs',esc(m.name))}</p><div class="stat3"><div>${cupI}<b>${m.cups}</b><small>${tr('cups')}</small></div><div><b>${m.wins}</b><small>${tr('wins')}</small></div><div><b>${m.losses}</b><small>${tr('losses')}</small></div></div><button id="aOut">${tr('signout')}</button>`;$('aOut').onclick=async()=>{await Acc.api('logout');Acc.set('',null);accPage()};return}
