@@ -5,7 +5,7 @@
 - `game/`: сама игра. `engine.js` правила и бой, `art.js` спрайты, `ui.js` экраны, `net.js` сеть.
 - `server/worker.js`, `wrangler.jsonc`: сервер для Cloudflare Workers. Он раздаёт игру и соединяет игроков.
 - `android/`, `desktop/`: оболочки для APK и Windows.
-- `server.txt`: адрес сервера для APK и exe, например `https://duel-armij.имя.workers.dev`.
+- `server.txt`: адрес сервера для APK и exe, например `https://antarctic.mrcru96.workers.dev`.
 
 Собрать страницу: `node build.js`, результат в `dist/index.html`.
 Проверить баланс: `node game/sim.js match 40` (ещё `heroes`, `units`).
