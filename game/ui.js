@@ -164,7 +164,9 @@ $('diffs').onclick=e=>{const b=e.target.closest('[data-d]');if(b){diff=b.dataset
 $('start').onclick=()=>{if(smode==='duo'){go('game');newMatch('duo',heroSel.slice(0,2),[tr('player',1),tr('player',2)])}else startBot()};
 $('setBack').onclick=()=>{Net.leaveQ();go('menu')};Net.leaveQ=()=>{if(Net.want)Net.leave()};
 $('mBot').onclick=()=>openSetup('bot');$('mDuo').onclick=()=>openSetup('duo');$('mNet').onclick=()=>openSetup('net');$('mPlay').onclick=()=>{openSetup('rank');if(base()&&!store.get('net',null))Net.random()};$('mUnits').onclick=()=>go('codex');$('mGem').onclick=$('mHeroes').onclick=()=>openHeroes(2,'menu');$('mRank').onclick=()=>go('rank');$('mAcc').onclick=()=>go('acc');$('mSet').onclick=()=>go('opts');$('mLang').onclick=()=>setLang(lang==='en'?'ru':'en');
-$('mCont').onclick=()=>{const s=store.get('save',null);if(!s)return go('menu');go('game');G=s;me=0;for(const p of G.p)for(const u of[...p.units,...p.blds])delete u.pop;uid=1+Math.max(0,...s.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep()};
+/* сохранение могло остаться от прошлой версии: добавляем то, чего в нём ещё не было */
+function restore(g){g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds])delete u.pop;return q});return g}
+$('mCont').onclick=()=>{const s=store.get('save',null);if(!s)return go('menu');try{go('game');G=restore(s);me=0;uid=1+Math.max(0,...G.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep()}catch(e){store.set('save',null);go('menu');toastMenu(tr('saveOld'))}};
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>go(b.dataset.to));
 document.addEventListener('click',e=>{if(e.target.closest('button')&&!$('game').classList.contains('on'))sfx('tap')});
 

@@ -45,6 +45,6 @@ const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],se
   Net.stallT=0;for(const s of[0,1]){const i=n<Net.free[s]?Net.inp[s][n]:null;if(Array.isArray(i)&&(i[0]===1||i[0]===2)){act(s,i[0],i.length>2?+i[1]:undefined,i.length>2?+i[2]:undefined)}}return true},
  result(hp){Net.send({t:'res',r:G.round,hp})},
  end(w){Net.endW=w;Net.send({t:'end',w})},
- resume(o){Net.want=true;Net.code=o.code;Net.tok=o.tok;Net.s=me=o.s;Net.round0();go('game');G=o.G;uid=1+Math.max(0,...G.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep();Net.dial('back')},
+ resume(o){Net.want=true;Net.code=o.code;Net.tok=o.tok;Net.s=me=o.s;Net.round0();go('game');G=restore(o.G);uid=1+Math.max(0,...G.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep();Net.dial('back')},
  leave(){Net.want=false;if(Net.q){Net.q.onclose=null;Net.q.close();Net.q=null}if(Net.ws){Net.send({t:'leave'});Net.ws.onclose=null;Net.ws.close();Net.ws=null}store.set('net',null)}};
 setInterval(()=>{if(!isNet()||phase!=='wait')return;const w=(performance.now()-Net.waitT)/1000;if(w>90){Net.waitT=performance.now()-60000;Net.send({t:'claim',r:G.round})}},2000);
