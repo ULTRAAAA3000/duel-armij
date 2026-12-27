@@ -37,6 +37,7 @@ function toastMenu(t){setTimeout(()=>sheet(`<p>${t}</p>`,true),50)}
 function boonSheet(){const p=P();if(!p.offer)return;const o=p.offer;sheet(`<h2>${tr('boonT')}</h2><p class="note">${tr('boonD')}</p><div class="boons">${o.map((b,i)=>`<button data-b="${b}" style="--i:${i}"><img src="${IMG['i_'+b]}" alt=""><b>${RT[b][li()]}</b><span>${rD(b)}</span></button>`).join('')}</div>`);
  $('sheet').querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(!takeBoon(p,b.dataset.b))return;closeSheet();tune([520,660,880]);toast(RT[b.dataset.b][li()],rD(b.dataset.b));save();forms();ui()})}
 function ready(){
+ if(phase==='wait'&&isNet()){phase='prep';Net.unarm();closeSheet();sfx('tap');ui();return} /* передумал: войско снова можно менять */
  if(phase!=='prep'||P().offer)return;const p=P();
  if(!p.units.length)return note(tr('nBuy'));
  if(SET.auto||!field(p).length)fill(p);sel=null;drag=null;
@@ -91,7 +92,9 @@ const pt=e=>toField(e.clientX,e.clientY);
 /* пальцы на поле: один двигает карту, два приближают */
 const TCH=new Map();let pinch=null,pan=null;
 const two2=()=>{const[a,b]=[...TCH.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))}};
-function touchDown(e){TCH.set(e.pointerId,{x:e.clientX,y:e.clientY});if(TCH.size===2&&!grab){pinch={...two2(),k:Z.k};pan=null;press=false;if(drag&&!drag.buy){drag=null;ui()}tipOff();zGo=null}return!!pinch}
+/* первый палец или мышь: всё, что осталось от оборванного жеста, забываем, иначе бойцы перестают перетаскиваться */
+function dropStale(){TCH.clear();pinch=pan=null;press=false;edge=null;if(drag&&!drag.buy)drag=null;grabEnd()}
+function touchDown(e){if(e.isPrimary)dropStale();TCH.set(e.pointerId,{x:e.clientX,y:e.clientY});if(TCH.size===2&&!grab){pinch={...two2(),k:Z.k};pan=null;press=false;if(drag&&!drag.buy){drag=null;ui()}tipOff();zGo=null}return!!pinch}
 function touchMove(e){const t=TCH.get(e.pointerId);if(!t)return false;const ox=t.x,oy=t.y;t.x=e.clientX;t.y=e.clientY;
  if(pinch&&TCH.size>1){const q=two2();Z.x-=(q.x-pinch.x)*DP/S;Z.y-=(q.y-pinch.y)*DP/S;cam();zoomAt(pinch.k*q.d/pinch.d,q.x,q.y);pinch.x=q.x;pinch.y=q.y;return true}
  if(pan&&pan.id===e.pointerId){if(!pan.on&&Math.hypot(t.x-pan.x,t.y-pan.y)<7)return false;if(!pan.on){pan.on=true;tipOff()}Z.x-=(t.x-ox)*DP/S;Z.y-=(t.y-oy)*DP/S;cam();return true}return!!pinch}
@@ -148,13 +151,16 @@ $('shop').addEventListener('dragstart',e=>e.preventDefault());
 $('shop').addEventListener('contextmenu',e=>e.preventDefault());
 $('shop').addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&!grab){const b=shopB(e);clearTimeout(tipT);if(b)tipT=setTimeout(()=>shopTip(b),tipK?0:110)}});
 $('shop').addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget&&e.relatedTarget.closest&&shopB({target:e.relatedTarget})===shopB(e)))tipOff()});
-$('shop').addEventListener('pointerdown',e=>{const b=shopB(e);skipClick=0;if(!b||phase!=='prep'||P().offer||grab||e.button)return;const i=b.dataset.i?+b.dataset.i:-1,t=i>=0?P().shop[i]:b.dataset.b;
- grab={id:e.pointerId,b,i,t,x:e.clientX,y:e.clientY,on:false};if(e.pointerType!=='mouse')grab.hold=setTimeout(()=>{if(grab&&!grab.on){shopTip(b);skipClick=1;buzz(12)}},330)});
+$('shop').addEventListener('pointerdown',e=>{const b=shopB(e);skipClick=0;if(e.isPrimary)dropStale();if(!b||phase!=='prep'||P().offer||grab||e.button)return;const i=b.dataset.i?+b.dataset.i:-1,t=i>=0?P().shop[i]:b.dataset.b;
+ if(e.pointerType!=='mouse')try{$('shop').setPointerCapture(e.pointerId)}catch(_){}
+ grab={id:e.pointerId,b,i,t,x:e.clientX,y:e.clientY,on:false,ly:e.clientY,lx:e.clientX};if(e.pointerType!=='mouse')grab.hold=setTimeout(()=>{if(grab&&!grab.on){shopTip(b);skipClick=1;buzz(12)}},330)});
 function dragTo(e){const g=grab,q=pt(e),r=cv.getBoundingClientRect(),out=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom,lift=e.pointerType==='mouse'?0:14;
  edge={x:e.clientX,y:e.clientY,lift};drag.x=q.x;drag.y=q.y-lift;drag.out=out;const h=$('ghost'),A=$('app').getBoundingClientRect();h.hidden=!out;h.style.left=e.clientX-A.left+'px';h.style.top=e.clientY-A.top-lift*2+'px'}
 function grabEnd(){if(!grab)return;clearTimeout(grab.hold);grab.b.classList.remove('lift');grab=null;if(drag&&drag.buy)drag=null;edge=null;$('ghost').hidden=true;document.body.classList.remove('drg')}
+/* палец ведёт вдоль магазина: листаем его сами. Как только палец пошёл к полю, это уже перенос */
+function shopScroll(g,e,dx,dy){const w=wide(),el=w?$('panel'):$('shop'),can=w?el.scrollHeight>el.clientHeight+2:el.scrollWidth>el.clientWidth+2,along=Math.abs(w?dy:dx),off=w?-dx:-dy;if(!can||off>26||!g.sc&&along<off*1.6)return false;if(!g.sc){g.sc=1;clearTimeout(g.hold);tipOff();skipClick=1}if(w)el.scrollTop-=e.clientY-g.ly;else el.scrollLeft-=e.clientX-g.lx;g.lx=e.clientX;g.ly=e.clientY;return true}
 addEventListener('pointermove',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(phase!=='prep')return grabEnd();
- if(!g.on){if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;clearTimeout(g.hold);skipClick=1;tipOff();const p=P(),c=g.i>=0?ucost(p,g.t):BL[g.t].cost;if(p.gold<c){grabEnd();skipClick=1;return note(tr('nGold'))}
+ if(!g.on){const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.hypot(dx,dy)<8)return;if(e.pointerType!=='mouse'&&shopScroll(g,e,dx,dy))return;clearTimeout(g.hold);skipClick=1;tipOff();const p=P(),c=g.i>=0?ucost(p,g.t):BL[g.t].cost;if(p.gold<c){grabEnd();skipClick=1;return note(tr('nGold'))}
   g.on=true;sel=null;g.b.classList.add('lift');document.body.classList.add('drg');$('ghost').src=IMG[g.t];const b=!!BL[g.t];drag={buy:1,b,mv:true,u:{type:g.t,star:1,hp:1,as:G.pool[0]}};beep(520,.05,'square',.04,700)}
  dragTo(e)});
 addEventListener('pointerup',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(!g.on){clearTimeout(g.hold);grab=null;if(e.pointerType!=='mouse'){tipOff();/* сразу после жеста на карте браузер может не прислать click, поэтому покупаем здесь */if(!skipClick){skipClick=1;g.i>=0?doBuy(g.i):doBuild(g.t)}}return}
@@ -182,7 +188,7 @@ function ui(){
  if($('myB'))$('myB').onclick=()=>sheet(`<h2>${tr('myBoons')}</h2><div class="lst">${p.boons.map(b=>`<div><img src="${IMG['i_'+b]}" alt=""><p><b>${RT[b][li()]}</b><br>${rD(b)}</p></div>`).join('')}</div>`,true);
  $('ordB').innerHTML=`<img src="${IMG['i_'+p.order]}" alt=""><span><small>${tr('order')}</small>${OT[p.order][li()]}</span>`;$('ordB').disabled=off;
  $('frmB').innerHTML=`<b class="${cur.length?'has':''}">${cur.length}</b><span><small>${tr('forms')}</small>${cur.length?cur.map(f=>FT[f.k][li()]).join(', '):tr('formsNone')}</span>`;
- $('gold').innerHTML=coin(p.gold);$('roll').hidden=tab==='b';$('roll').innerHTML=tr('reroll')+(p.free>0?` <em>${tr('free')}</em>`:coin(1));$('roll').disabled=(p.gold<1&&p.free<1)||off;$('tab').textContent=tr(tab==='u'?'bldTab':'unitsTab');$('tab').disabled=off;$('go').disabled=off;$('go').textContent=tr(G.mode==='bot'?'go':'ready');
+ $('gold').innerHTML=coin(p.gold);$('roll').hidden=tab==='b'||phase==='wait';$('tab').hidden=phase==='wait';$('roll').innerHTML=tr('reroll')+(p.free>0?` <em>${tr('free')}</em>`:coin(1));$('roll').disabled=(p.gold<1&&p.free<1)||off;$('tab').textContent=tr(tab==='u'?'bldTab':'unitsTab');$('tab').disabled=off;$('go').disabled=off&&phase!=='wait';$('go').textContent=tr(phase==='wait'?'unready':G.mode==='bot'?'go':'ready');
  $('shop').className=tab+' z'+(G.size||'s');
  $('shop').innerHTML=tab==='u'?p.shop.map((t,i)=>{if(!t)return`<button disabled class="sold">${tr('bought')}</button>`;const n=p.units.filter(u=>u.type===t&&u.star===1).length,c=ucost(p,t);return`<button data-i="${i}" class="${n>=2?'up':''} ${t==='conq'?'epic':''}" ${off?'disabled':p.gold<c?'aria-disabled="true"':''} aria-label="${uN(t)}, ${c}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(c)}</span></button>`}).join('')
   :BTYPES.map(t=>`<button data-b="${t}" ${off?'disabled':p.gold<BL[t].cost?'aria-disabled="true"':''} aria-label="${uN(t)}, ${BL[t].cost}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(BL[t].cost)}</span></button>`).join('')}
@@ -224,20 +230,34 @@ function go(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle(
 const startBot=()=>{go('game');newMatch('bot',[mainHero(),pick(HEROES.filter(h=>h!==mainHero()))],[Acc.name(),tr('bot')],diff)};
 function openSetup(m){smode=m;go('setup');setup()}
 function setup(){if(!$('setup').classList.contains('on'))return;mainHero();const L=Net.lob;$('setT').textContent=tr(L?'lobT':{bot:'bots',duo:'duo',net:'friend',rank:'play'}[smode]);
- $('picks').innerHTML=(smode==='duo'?[0,1]:smode==='net'?[0]:[2]).map(i=>{const h=heroSel[i];return`<button class="pick" data-w="${i}"><img src="${PORT[h][0]}" alt=""><span>${smode==='duo'?`<small>${tr('player',i+1)}</small>`:L?`<small>${tr('lobYou')}, ${esc(L.names[L.s])}</small>`:''}<b>${hT(h,0)}</b><small>${tr('change')}</small></span></button>`}).join('')+(L?rival(L):'');
+ $('picks').innerHTML=(smode==='duo'?[0,1]:smode==='net'?[0]:[2]).map(i=>{const h=heroSel[i];if(L&&L.ban)return`<div class="pick riv in"><span class="q bl">?</span><span><small>${tr('lobYou')}, ${esc(L.names[L.s])}</small><b>${tr('banLater')}</b><small>${tr('banHero')}</small></span></div>`;return`<button class="pick" data-w="${i}"><img src="${PORT[h][0]}" alt=""><span>${smode==='duo'?`<small>${tr('player',i+1)}</small>`:L?`<small>${tr('lobYou')}, ${esc(L.names[L.s])}</small>`:''}<b>${hT(h,0)}</b><small>${tr('change')}</small></span></button>`}).join('')+(L?rival(L):'');
  $('picks').querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{openHeroes(+b.dataset.w,'setup')});
  const net=smode==='net'||smode==='rank';$('botBox').hidden=smode!=='bot';$('netBox').hidden=!net;$('start').hidden=net&&!L;$('start').disabled=!!L&&(!!L.off||L.s===0&&!(L.names[1]&&L.ready&&L.here[1]));$('start').textContent=tr(!L?'start':L.s===1?(L.ready?'lobUn':'lobRdy'):!L.names[1]?'lobWait':L.ready?'lobGo':'lobGoW');
  $('diffs').innerHTML=DIFFS.map(k=>`<button data-d="${k}" aria-pressed="${k===diff}">${tr(k)}</button>`).join('');$('diffTxt').innerHTML=tr(diff+'D')+'<br>'+(Acc.me?tr('botCap'):tr('guestNote'));$(L?'mapBox':'start').before($('netBox'));mapUi();if(net)Net.setup()}
 /* соперник в комнате: имя и готовность, а герой до боя скрыт */
-const rival=L=>{const o=1-L.s,n=L.names[o],st=!n?'lobWait':!L.here[o]?'lobOff':L.s===0?(L.ready?'lobReady':'lobNot'):'lobHostGo';return`<div class="pick riv ${n?'in':''} ${L.s===0&&L.ready?'rdy':''}"><span class="q">${n?'?':'…'}</span><span><small>${tr(n?'lobHid':'lobEmpty')}</small><b>${n?esc(n)+(L.cups[o]!==null?`, ${tr('cupsCh',L.cups[o])}`:''):tr('lobWait')}</b>${n?`<small class="st1">${tr(st)}</small>`:''}</span></div>`};
+const rival=L=>{const o=1-L.s,n=L.names[o],st=!n?'lobWait':!L.here[o]?'lobOff':L.s===0?(L.ready?'lobReady':L.ban?'lobNr':'lobNot'):'lobHostGo';return`<div class="pick riv ${n?'in':''} ${L.s===0&&L.ready?'rdy':''}"><span class="q">${n?'?':'…'}</span><span><small>${tr(!n?'lobEmpty':L.ban?'banHero':'lobHid')}</small><b>${n?esc(n)+(L.cups[o]!==null?`, ${tr('cupsCh',L.cups[o])}`:''):tr('lobWait')}</b>${n?`<small class="st1">${tr(st)}</small>`:''}</span></div>`};
 /* выбор карты: размер везде, кроме рейтинга, вид только вдвоём и с другом */
 function mapUi(){const b=$('mapBox'),rk=smode==='rank',kinds=smode==='duo'||smode==='net';const L=Net.lob,cur=L?[L.size,L.map]:mapSel,ro=L&&L.s===1;if(Net.want&&!L){b.innerHTML='';return}if(rk){b.innerHTML=`<p class="note">${tr('rankMap')}</p>`;return}
  const z=SIZE[cur[0]],pic=(k,s)=>`<img src="${mapPic(s,k)}" alt="">`;
- b.innerHTML=`<h2>${tr('mapSize')}</h2><div class="seg maps">${SIZES.map(k=>`<button ${ro?'disabled':''} data-z="${k}" aria-pressed="${k===cur[0]}">${pic('field',k)}<b>${tr('z_'+k)}</b></button>`).join('')}</div><p class="note">${tr('zd',z.cols,z.rows,z.cap(20),z.bcap(20))}${kinds?'':' '+tr('randBot')}</p>`+(kinds?`<h2>${tr('mapKind')}</h2><div class="seg maps kinds">${['rand',...KINDS].map(k=>`<button ${ro?'disabled':''} data-m="${k}" aria-pressed="${k===cur[1]}">${k==='rand'?'<span class="q">?</span>':pic(k,cur[0])}<b>${tr('k_'+k)}</b></button>`).join('')}</div><p class="note">${tr('d_'+cur[1])}${ro?' '+tr('lobMapG'):smode==='net'&&!L?' '+tr('hostMap'):''}</p>`:'')}
-$('mapBox').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(Net.lob)mapSel=[Net.lob.size,Net.lob.map];if(b.dataset.z){mapSel[0]=b.dataset.z;store.set('size',mapSel[0])}else{mapSel[1]=b.dataset.m;store.set('map',mapSel[1])}sfx('tap');if(Net.lob){Net.lob.size=mapSel[0];Net.lob.map=mapSel[1];Net.lob.ready=false;Net.send({t:'set',size:mapSel[0],map:mapSel[1]});setup()}else mapUi()};
+ b.innerHTML=(L?`<h2>${tr('gMode')}</h2><div class="seg">${[0,1].map(k=>`<button ${ro?'disabled':''} data-n="${k}" aria-pressed="${!!L.ban===!!k}">${tr(k?'mBan':'mUsual')}</button>`).join('')}</div><p class="note">${tr(L.ban?'dBan':'dUsual')}</p>`:'')+`<h2>${tr('mapSize')}</h2><div class="seg maps">${SIZES.map(k=>`<button ${ro?'disabled':''} data-z="${k}" aria-pressed="${k===cur[0]}">${pic('field',k)}<b>${tr('z_'+k)}</b></button>`).join('')}</div><p class="note">${tr('zd',z.cols,z.rows,z.cap(20),z.bcap(20))}${kinds?'':' '+tr('randBot')}</p>`+(kinds?`<h2>${tr('mapKind')}</h2><div class="seg maps kinds">${['rand',...KINDS].map(k=>`<button ${ro?'disabled':''} data-m="${k}" aria-pressed="${k===cur[1]}">${k==='rand'?'<span class="q">?</span>':pic(k,cur[0])}<b>${tr('k_'+k)}</b></button>`).join('')}</div><p class="note">${tr('d_'+cur[1])}${ro?' '+tr('lobMapG'):smode==='net'&&!L?' '+tr('hostMap'):''}</p>`:'')}
+$('mapBox').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(Net.lob)mapSel=[Net.lob.size,Net.lob.map];if(b.dataset.n){banSel=b.dataset.n==='1';store.set('ban',banSel);if(Net.lob)Net.lob.ban=banSel}else if(b.dataset.z){mapSel[0]=b.dataset.z;store.set('size',mapSel[0])}else{mapSel[1]=b.dataset.m;store.set('map',mapSel[1])}sfx('tap');if(Net.lob){Net.lob.size=mapSel[0];Net.lob.map=mapSel[1];Net.lob.ready=false;Net.send({t:'set',size:mapSel[0],map:mapSel[1],ban:banSel});setup()}else mapUi()};
+/* ---------- Режим блокировок: запреты, потом тайный выбор героя ---------- */
+let banSel=!!store.get('ban',false);const Dr={key:'',h:null,u:[]};
+function draftUi(){const L=Net.lob,d=L.draft,b=$('dBody'),me1=L.s,s1=d.step===1,lock=d.done[me1],pool=poolOf(d.seed,SIZE[L.size].pool),key=[Net.code,d.step,lang].join(),fresh=key!==Dr.key;
+ if(fresh){Dr.key=key;Dr.u=s1&&d.my?[...d.my.u]:[];Dr.h=s1?(d.my?d.my.h:null):d.my||(d.bans.h.includes(heroSel[0])?null:heroSel[0]);
+  b.innerHTML=(s1?`<h2 id="dUT"></h2><div class="du">${pool.map((t,i)=>`<button data-u="${t}" style="--i:${i}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><i></i></button>`).join('')}</div><p class="note" id="dUI"></p><h2>${tr('drH')}</h2>`:'')+`<div class="heroes dh">${HEROES.map((k,i)=>`<button data-h="${k}" aria-label="${hT(k,0)}" style="--i:${i}" ${!s1&&d.bans.h.includes(k)?'class="shut no" disabled':''}><img src="${PORT[k][0]}" alt=""></button>`).join('')}</div><p class="note" id="dHI"></p>`;$('draft').scrollTo({top:0})}
+ $('dBack').textContent=tr('lobOut');$('dT').textContent=tr(s1?'dr1':'dr2');$('dD').textContent=L.off?tr('lobRe'):tr(s1?'dr1D':'dr2D');
+ const cell=(im,x)=>`<span class="${x}">${im?`<img src="${im}" alt="">`:'?'}</span>`,mine=i=>{if(!s1)return[d.bans.h[i],...d.bans.u.slice(i*3,i*3+3)];return i===me1?[Dr.h,...[0,1,2].map(k=>Dr.u[k])]:[]};
+ $('dVs').innerHTML=[me1,1-me1].map(i=>{const m=mine(i),st=!L.here[i]?'lobOff':d.done[i]?'drDone':'drThink';return`<div class="${d.done[i]?'rdy':''}"><p><b>${esc(L.names[i])}</b><small>${tr(st)}</small></p><div>${[0,1,2,3].map(k=>cell(m[k]&&(k?IMG[m[k]]:PORT[m[k]][0]),(k?'':'h ')+(m[k]?(s1&&!lock?'':'no'):'q'))).join('')}</div></div>`}).join('');
+ b.classList.toggle('lock',lock);b.querySelectorAll('[data-u]').forEach(q=>{q.setAttribute('aria-pressed',Dr.u.includes(q.dataset.u));q.disabled=lock});b.querySelectorAll('[data-h]:not(.no)').forEach(q=>{q.setAttribute('aria-pressed',q.dataset.h===Dr.h);q.disabled=lock});
+ if(s1){$('dUT').textContent=tr('drU',Dr.u.length);const t=Dr.u[Dr.u.length-1];$('dUI').innerHTML=t?`<b>${uN(t)}.</b> ${uD(t)}`:''}$('dHI').innerHTML=Dr.h?`<b>${hT(Dr.h,0)}.</b> ${hT(Dr.h,1)}`:'';
+ $('dGo').disabled=!!L.off||!lock&&!(Dr.h&&(!s1||Dr.u.length===3));$('dGo').textContent=tr(lock?'drUn':s1?(Dr.h&&Dr.u.length===3?'drGo1':'drNeed'):'drGo2');
+ if(fresh&&!s1){tune([300,240,180]);buzz([30,40,60]);sfx('ice');$('dVs').querySelectorAll('.no').forEach((e,i)=>setTimeout(()=>Spark.burst(Spark.mid(e),['#ff6a52','#fff','#9fdcff'],14,150),still?0:i*90))}}
+$('dBody').onclick=e=>{const q=e.target.closest('button');if(!q||q.disabled||!Net.lob||!Net.lob.draft)return;const t=q.dataset.u;if(t){const i=Dr.u.indexOf(t);if(i>=0)Dr.u.splice(i,1);else if(Dr.u.length<3)Dr.u.push(t);else return}else Dr.h=q.dataset.h;sfx('tap');if(Net.lob.draft.step===1)Spark.burst(Spark.mid(q),['#ff6a52','#fff'],10,120);draftUi()};
+$('dGo').onclick=()=>{const L=Net.lob,d=L&&L.draft;if(!d)return;const on=!d.done[L.s];if(d.step===1)Net.send({t:'ban',v:on?{h:Dr.h,u:Dr.u}:null});else{if(on){heroSel[0]=Dr.h;store.set('hero',Dr.h)}Net.send({t:'pick',h:on?Dr.h:null})}tune(on?[440,660]:[440,330])};
 $('diffs').onclick=e=>{const b=e.target.closest('[data-d]');if(b){diff=b.dataset.d;store.set('diff',diff);sfx('tap');setup()}};
 $('start').onclick=()=>{const L=Net.lob;if(L){if(L.s===0)Net.send({t:'go'});else{Net.send({t:'ready',on:!L.ready})}return}if(smode==='duo'){go('game');newMatch('duo',heroSel.slice(0,2),[tr('player',1),tr('player',2)])}else startBot()};
-$('setBack').onclick=()=>{Net.leaveQ();go('menu')};Net.leaveQ=()=>{if(Net.want)Net.leave()};
+$('setBack').onclick=()=>{Net.leaveQ();go('menu')};$('dBack').onclick=()=>{Net.leaveQ();go('setup');setup()};Net.leaveQ=()=>{if(Net.want)Net.leave()};
 $('mBot').onclick=()=>openSetup('bot');$('mDuo').onclick=()=>openSetup('duo');$('mNet').onclick=()=>openSetup('net');$('mPlay').onclick=()=>{openSetup('rank');if(base()&&!store.get('net',null))Net.random()};$('mUnits').onclick=()=>go('codex');$('mGem').onclick=$('mHeroes').onclick=()=>openHeroes(2,'menu');$('mRank').onclick=()=>go('rank');$('mAcc').onclick=()=>go('acc');$('mSet').onclick=()=>go('opts');$('mLang').onclick=()=>setLang(lang==='en'?'ru':'en');
 /* сохранение могло остаться от прошлой версии: добавляем то, чего в нём ещё не было */
 function restore(g){g.size=SIZE[g.size]?g.size:'s';g.map=KINDS.includes(g.map)?g.map:'field';setGeo(g);g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0,K.pool);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds]){delete u.pop;delete u.fall}return q});return g}
@@ -299,14 +319,16 @@ addEventListener('resize',()=>{if($('menu').classList.contains('on'))scene()});
 Spark.init();$('logo').append(logo());document.documentElement.style.setProperty('--gem',`url(${IMG.i_gem})`);document.documentElement.style.setProperty('--cup',`url(${IMG.i_cup})`);
 
 /* кнопка «Назад» на Android: true, если игра обработала её сама */
-function appBack(){if($('sheet').classList.contains('on')){if($('sheet').dataset.c)closeSheet();else go('menu');return true}if($('menu').classList.contains('on'))return false;if($('setup').classList.contains('on'))$('setBack').click();else if($('heroes').classList.contains('on'))hBack();else if($('game').classList.contains('on')&&phase!=='end')$('mid').click();else go('menu');return true}
+function appBack(){if($('sheet').classList.contains('on')){if($('sheet').dataset.c)closeSheet();else go('menu');return true}if($('menu').classList.contains('on'))return false;if($('setup').classList.contains('on'))$('setBack').click();else if($('draft').classList.contains('on'))$('dBack').click();else if($('heroes').classList.contains('on'))hBack();else if($('game').classList.contains('on')&&phase!=='end')$('mid').click();else go('menu');return true}
 
 /* ---------- Главный цикл: бой идёт ровными шагами по 1/60 секунды ---------- */
 let last=0,acc=0;
 function advance(dt){stepFx(dt*(phase==='fight'&&!isNet()?SET.speed:1));if(!B||(phase!=='fight'&&phase!=='result'))return;
- if(phase==='fight'){acc+=dt*(isNet()?1:aim&&SET.slow?.15:SET.speed);let n=0;
+ if(phase==='fight'){const bh=isNet()&&Net.behind();if(bh&&!$('ban').classList.contains('on'))banner(tr('catchup'),'',900);acc+=dt*(bh?10:isNet()?1:aim&&SET.slow?.15:SET.speed);let n=0;
   while(acc>=TICK&&n<(isNet()?40:14)&&B.win===null){if(isNet()&&!Net.tick())break;step();if(G.mode==='bot')botCast(1,DIFFS.indexOf(G.diff));acc-=TICK;n++}if(acc>.5)acc=.5;
   cnt();hud();if(B.win!==null){aim=null;over+=dt;if(over>.7)finish()}}
  else for(const u of B.u)if(u.hp<=0)u.dead+=dt}
 function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;T+=dt;if($('game').classList.contains('on')){advance(dt);zoomStep(dt);edgePan(dt);draw()}else if($('menu').classList.contains('on'))drawScene(dt);View.step(dt);Spark.step(dt);requestAnimationFrame(loop)}
 applyLang();go('menu');requestAnimationFrame(loop);
+
+addEventListener('blur',dropStale);document.addEventListener('visibilitychange',dropStale);

@@ -77,6 +77,8 @@ export class Queue extends DurableObject{
 /* ---------- Комната на двоих ---------- */
 export class Room extends DurableObject{
  constructor(ctx,env){super(ctx,env);ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('s')||null;this.rs=await ctx.storage.get('rs')||null})}
+ /* сервер засыпает через десять секунд тишины и забывает несохранённое. Таймер не даёт заснуть, пока ход боя не записан */
+ later(){if(!this.sv)this.sv=setTimeout(()=>{this.sv=0;if(this.s)this.save()},1500)}
  save(){return this.ctx.storage.put('s',this.s)}
  async reserve(uids){this.rs={uids,at:Date.now()};await this.ctx.storage.put('rs',this.rs);await this.ctx.storage.setAlarm(Date.now()+36e5)}
  async fetch(){const[c,s]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(s);return new Response(null,{status:101,webSocket:c})}
@@ -88,11 +90,11 @@ export class Room extends DurableObject{
   const left=s.at+36e5-Date.now();if(left>0)await this.ctx.storage.setAlarm(Date.now()+left+1000);else await this.wipe()}
  /* матч окончен: кубки меняются, только если подбор случайный и оба вошли в аккаунт */
  async finish(w){const s=this.s;if(!s||s.done)return;s.done=true;await this.save();const u=s.who||[];let r=null,why=null;if(!s.ranked)why='friend';else if(u[0]==null||u[1]==null)why='guest';else if(s.bad)why='bad';else r=await rank(this.env).result(u[0],u[1],w);for(const i of[0,1])this.to(i,{t:'cups',...(r?r[i]:{d:0,why})})}
- pickMap(m){const s=this.s;if(['s','m','l'].includes(m.size))s.size=m.size;if(['rand','field','river','rocks','lake','canyon'].includes(m.map))s.map=m.map}
+ pickMap(m){const s=this.s;if(['s','m','l'].includes(m.size))s.size=m.size;if(['rand','field','river','rocks','lake','canyon'].includes(m.map))s.map=m.map;if(typeof m.ban==='boolean')s.ban=m.ban}
  /* гость ушёл: место снова свободно */
- drop(){const s=this.s;for(const k of['tok','heroes','names','cups','who','own'])s[k].length=1;s.ready=false}
- lobby(){const s=this.s;for(const i of[0,1])this.to(i,{t:'lobby',s:i,names:s.names,cups:s.cups,size:s.size,map:s.map,ready:s.ready,here:[0,1].map(k=>this.socks(k).length>0)})}
- begin(i){const s=this.s;return{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,lv:s.lv,size:s.size,map:s.map}}
+ drop(){const s=this.s;for(const k of['tok','heroes','names','cups','who','own'])s[k].length=1;s.ready=false;s.draft=null}
+ lobby(){const s=this.s,d=s.draft;for(const i of[0,1])this.to(i,{ban:!!s.ban,draft:d?{step:d.step,seed:s.seed,done:(d.step===1?d.b:d.p).map(x=>!!x),my:d.step===1?d.b[i]:d.p[i],bans:d.bans}:null,t:'lobby',s:i,names:s.names,cups:s.cups,size:s.size,map:s.map,ready:s.ready,here:[0,1].map(k=>this.socks(k).length>0)})}
+ begin(i){const s=this.s;return{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,lv:s.lv,size:s.size,map:s.map,ban:s.draft?s.draft.bans.u:[]}}
  async launch(){const s=this.s,u=this.rs&&this.rs.uids;s.started=true;s.at=Date.now();s.ranked=!!u&&(u[0]===s.who[0]&&u[1]===s.who[1]||u[1]===s.who[0]&&u[0]===s.who[1]);
   /* рейтинговый бой: только свои герои и своя прокачка. С другом открыты все, прокачка выключена */
   s.lv=[LV0(),LV0()];if(s.ranked)for(const i of[0,1]){const o=s.own[i];if(!o)continue;if(!progOwn({h:o},s.heroes[i]))s.heroes[i]='guard';s.lv[i]=o[s.heroes[i]]}delete s.own;await this.save();for(const i of[0,1])this.to(i,this.begin(i))}
@@ -101,7 +103,7 @@ export class Room extends DurableObject{
   const err=c=>{w.send(json({t:'err',c,m:'Обнови игру: вышла новая версия.'}));w.close(1000)};
   if(m.t==='hello'){
    if(m.v!==V)return err('old');const tok=String(m.tok||'').slice(0,64),hero=String(m.hero||'').slice(0,20);if(tok.length<8)return err('bad');
-   if(m.how==='back'){const i=this.s?this.s.tok.indexOf(tok):-1;if(i<0)return err('gone');for(const o of this.socks(i))o.close(1000);w.serializeAttachment({i});
+   if(m.how==='back'){const i=this.s?this.s.tok.indexOf(tok):-1;if(i<0)return err('gone');if(this.s.gone===i)return err('claim');for(const o of this.socks(i))o.close(1000);w.serializeAttachment({i});
     if(!this.s.started)return this.lobby();if(!m.g)w.send(json(this.begin(i))); /* бой начался, пока связи не было */
     w.send(json({t:'sync',f:this.s.f||null}));this.to(1-i,{t:'peer',on:true});if(!this.socks(1-i).length)w.send(json({t:'peer',on:false}));return}
    const u=m.acc?await rank(this.env).who(m.acc):null,uid=u?u.uid:null,name=u?u.name:(/^Guest\d{1,6}$/.test(m.name)?m.name:'Guest'),cups=u?u.cups:null,h=u?u.h:null;
@@ -117,22 +119,29 @@ export class Room extends DurableObject{
   const a=w.deserializeAttachment(),s=this.s;if(!a||!s)return;const i=a.i,f=s.f;
   /* комната до боя: хозяин меняет карту и начинает, гость говорит, что готов. Герой соперника никому не показывается */
   if(!s.started){
+   const d=s.draft,id=x=>typeof x==='string'&&/^\w{1,20}$/.test(x);
+   if(d&&m.t!=='leave'){ /* блокировки: сначала запреты обоих, потом тайный выбор героя */
+    if(m.t==='ban'&&d.step===1){if(m.v!==null&&!(m.v&&id(m.v.h)&&Array.isArray(m.v.u)&&m.v.u.length===3&&m.v.u.every(id)&&new Set(m.v.u).size===3))return;d.b[i]=m.v&&{h:m.v.h,u:m.v.u};if(d.b[0]&&d.b[1]){d.bans={h:d.b.map(b=>b.h),u:d.b.flatMap(b=>b.u)};d.step=2}}
+    else if(m.t==='pick'&&d.step===2){if(m.h!==null&&(!id(m.h)||d.bans.h.includes(m.h)))return;d.p[i]=m.h;if(d.p[0]&&d.p[1]){s.heroes=[...d.p];return this.launch()}}
+    else return;s.at=Date.now();await this.save();return this.lobby()}
    if(m.t==='hero'){s.heroes[i]=String(m.h||'').slice(0,20);s.at=Date.now();return this.save()}
    if(m.t==='set'&&i===0){this.pickMap(m);s.ready=false;s.at=Date.now();await this.save();return this.lobby()}
    if(m.t==='ready'&&i===1){s.ready=!!m.on;s.at=Date.now();await this.save();return this.lobby()}
-   if(m.t==='go'&&i===0){if(s.tok.length===2&&s.ready&&this.socks(1).length)return this.launch();return this.lobby()}
+   if(m.t==='go'&&i===0){if(s.tok.length===2&&s.ready&&this.socks(1).length){if(!s.ban)return this.launch();s.draft={step:1,b:[null,null],p:[null,null],bans:null};s.at=Date.now();await this.save()}return this.lobby()}
    if(m.t==='leave'){if(i===1){this.drop();w.serializeAttachment(null);await this.save();return this.lobby()}this.to(1,{t:'err',c:'closed'});return this.wipe()}
    return}
+  if(m.t==='away')return this.to(1-i,{t:'away',on:!!m.on});
+  if(m.t==='unarm'){if(s.army[i]&&s.army[i].r===m.r){s.army[i]=null;return this.save()}return}
   if(m.t==='army'){if(!Number.isInteger(m.r)||(f&&m.r<=f.r))return;s.army[i]={r:m.r,a:m.a,at:Date.now()};s.at=Date.now();
    const[x,y]=s.army;if(x&&y&&x.r===y.r){s.f={r:m.r,seed:crypto.getRandomValues(new Int32Array(1))[0],a:[x.a,y.a],hp:s.hp,inp:[[],[]],top:[2,2],free:[null,null]};s.army=[null,null];const g=s.f;for(const k of[0,1])this.to(k,{t:'fight',r:g.r,seed:g.seed,a:g.a,hp:g.hp})}
    return this.save()}
-  if(m.t==='in'){if(!f||m.r!==f.r||!Number.isInteger(m.n)||m.n!==f.top[i]+1||f.free[i]!==null)return;f.top[i]=m.n;this.to(1-i,{t:'in',r:f.r,s:i,n:m.n,i:m.i??null});
-   if(m.i){f.inp[i].push([m.n,m.i]);return this.save()}if(m.n%20===0)return this.save();return}
+  if(m.t==='in'){if(!f||m.r!==f.r||!Number.isInteger(m.n)||m.n<=f.top[i]||f.free[i]!==null)return;f.top[i]=m.n;this.to(1-i,{t:'in',r:f.r,s:i,n:m.n,i:m.i??null});
+   if(m.i){f.inp[i].push([m.n,m.i]);return this.save()}this.later();return}
   if(m.t==='stall'){const k=m.s===1?1:0;if(!f||m.r!==f.r||f.free[k]!==null)return;if(m.n>f.top[k]){f.free[k]=f.top[k]+1;for(const q of[0,1])this.to(q,{t:'free',r:f.r,s:k,n:f.free[k]});return this.save()}
-   return}
+   this.to(i,{t:'sync',f});return}
   if(m.t==='res'){if(Array.isArray(m.hp)){const hp=m.hp.slice(0,2).map(Number);(s.res??={})[i]=[m.r,...hp];const o=s.res[1-i];if(o&&o[0]===m.r&&(o[1]!==hp[0]||o[2]!==hp[1]))s.bad=true;if(i===0)s.hp=hp;return this.save()}return}
   if(m.t==='end'){if(![0,1,2].includes(m.w)||s.done)return;s.end[i]=m.w;if(s.end[1-i]!==null){if(s.end[0]!==s.end[1])s.bad=true;return this.finish(m.w)}await this.save();return this.ctx.storage.setAlarm(Date.now()+15000)}
-  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>85000){this.to(i,{t:'left'});await this.finish(i);this.to(1-i,{t:'err',c:'slow'});return this.wipe()}return}
+  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>(s.ranked?170000:55000)){this.to(i,{t:'left'});if(!s.ranked){s.gone=1-i;await this.finish(i);return this.to(1-i,{t:'err',c:'claim'})}await this.finish(i);this.to(1-i,{t:'err',c:'slow'});return this.wipe()}return}
   if(m.t==='leave'){if(s.tok.length===2&&!s.done){this.to(1-i,{t:'left'});await this.finish(1-i)}return this.wipe()}}
  webSocketClose(w){const a=w.deserializeAttachment();try{w.close()}catch(e){}if(a&&this.s&&!this.s.started){if(!this.rs&&!this.socks(a.i).filter(o=>o!==w).length){if(a.i===1)this.s.ready=false;this.lobby()}return}if(a&&this.s&&!this.socks(a.i).filter(o=>o!==w).length)this.to(1-a.i,{t:'peer',on:false})}
  webSocketError(w){this.webSocketClose(w)}}

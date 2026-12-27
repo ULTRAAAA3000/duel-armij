@@ -94,6 +94,9 @@ const DIFFS=['easy','norm','hard'];
 const MULT=[0,1,1.85,3.42],mult=s=>MULT[s],bmul=r=>1+.13*(r-1),smul=r=>1+.24*(r-1);
 /* один и тот же матч у обоих игроков: состав бойцов и погода берутся из seed */
 function hash(a,b){let t=Math.imul((a|0)^0x9E3779B9,0x85EBCA6B)+Math.imul((b|0)+0x3C6EF372,0xC2B2AE35)|0;t^=t>>>15;t=Math.imul(t,0x2C1B3C6D);t^=t>>>12;t=Math.imul(t,0x297A2D39);t^=t>>>15;return t>>>0}
+/* режим блокировок: вместо запрещённого бойца приходит другой из того же ряда */
+function poolBan(seed,n,ban){const base=poolOf(seed,n),p=base.filter(t=>!ban.includes(t)),o=TYPES.filter(t=>t!=='conq'&&!base.includes(t)&&!ban.includes(t)).sort((a,b)=>hash(seed,TYPES.indexOf(a)+31)-hash(seed,TYPES.indexOf(b)+31));
+ for(const b of base.filter(t=>ban.includes(t))){const i=Math.max(0,o.findIndex(t=>U[t].row===U[b].row));if(o.length)p.push(o.splice(i,1)[0])}return p.sort((a,b)=>TYPES.indexOf(a)-TYPES.indexOf(b))}
 function poolOf(seed,n=12){const e=n>13?4:3;const front=TYPES.filter(t=>U[t].row===0),back=TYPES.filter(t=>U[t].row===2),o=l=>[...l].sort((a,b)=>hash(seed,TYPES.indexOf(a)+7)-hash(seed,TYPES.indexOf(b)+7)),must=['conq',...o(front.filter(t=>t!=='conq')).slice(0,e),...o(back).slice(0,e)];return[...must,...o(TYPES.filter(t=>!must.includes(t))).slice(0,n-must.length)].sort((a,b)=>TYPES.indexOf(a)-TYPES.indexOf(b))}
 
 /* ---------- Подготовка ---------- */
@@ -229,7 +232,8 @@ garrison:{m:{atk:1.25,as:1.15},f:x=>x.b.filter(b=>['tower','catapult'].includes(
 campfire:{m:{hp:1.12},f:x=>x.b.filter(b=>b.type==='fire').flatMap(b=>{const n=x.near(b,1).filter(v=>!v.bld);return n.length>=3?n:[]})},
 powder:{m:{pow:1.35,atk:1.15},f:x=>x.u.filter(u=>['bomber','sapper','cannon'].includes(u.type)&&x.near(u).some(v=>['bomber','sapper','cannon','catapult'].includes(v.type)))},
 anvil:{m:{atk:1.2},f:x=>x.u.filter(u=>['berserk','rogue','seal','spirit','duel','leech','dancer','jarl','were','halberd'].includes(u.type)&&x.has(['knight','shielder','icekn','turtle','crab'],u.r-1,u.c))},
-wedge:{m:{atk:1.15,spd:1.1},f:x=>x.u.filter(u=>u.r<2&&U[u.type].row<2&&x.at(u.r+1,u.c-1)&&x.at(u.r+1,u.c+1)&&!x.at(u.r,u.c-1)&&!x.at(u.r,u.c+1)).flatMap(u=>[u,x.at(u.r+1,u.c-1),x.at(u.r+1,u.c+1)])},
+/* клин только из бойцов, связанных по горизонтали и вертикали, и только один на войско: иначе он складывался с остальными построениями */
+wedge:{m:{atk:1.12,spd:1.05},f:x=>{const g=(r,c)=>x.u.find(u=>u.r===r&&u.c===c);for(const u of[...x.u].sort((a,b)=>a.r-b.r||a.c-b.c)){const l=[g(u.r+1,u.c-1),g(u.r+1,u.c),g(u.r+1,u.c+1)];if(U[u.type].row===0&&l.every(Boolean)&&!x.at(u.r,u.c-1)&&!x.at(u.r,u.c+1))return[u,...l]}return[]}},
 legion:{m:{hp:1.15,atk:1.08},f:x=>x.u.filter(u=>x.u.filter(v=>v.type===u.type).length>=3)},
 motley:{m:{hp:1.08,atk:1.08},f:x=>new Set(x.u.map(u=>u.type)).size>=K.mot?x.u:[]},
 beachhead:{m:{hp:1.2,atk:1.15},f:x=>x.u.filter(u=>u.r===-1)}};
