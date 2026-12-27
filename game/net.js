@@ -1,7 +1,7 @@
 /* ---------- Сетевая игра ----------
    Сервер только пересылает расстановки и нажатия. Бой оба устройства считают сами, шаг в шаг,
    поэтому он у обоих одинаковый. TURN это 9 шагов боя, нажатие срабатывает через LAG таких отрезков. */
-const NETV=6;
+const NETV=7;
 const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],sent:-1,pend:null,stallT:0,peer:false,waitT:0,tries:0,want:false,rand:false,
  setup(){const b=$('netBox');if(!base()){b.innerHTML=`<p class="note">${tr('nNoServer')}</p>`;return}
   if(Net.want)return;if(smode==='rank'){b.innerHTML=`<p class="note" id="nMsg" role="status"></p><button class="hot big" id="nRand">${tr('play')}</button>`;$('nRand').onclick=Net.random}

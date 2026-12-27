@@ -83,7 +83,9 @@ function move(u,q){const p=P(),o=at(q),ub=!!BL[u.type],ob=o&&!!BL[o.type];if(o==
  if(ob&&!u.f&&!ub)return note(tr('nBusy'));
  if((ub||ob)&&(q.r===-1||u.r===-1))return note(tr('nBOnly'));
  if(!ub&&q.f&&!u.f&&!o&&field(p).length>=cap(p))return note(tr('nCap',cap(p)));
- if(o){o.r=u.r;o.c=u.c;if(!ob)o.f=ub?true:u.f}u.r=q.r;u.c=q.c;if(!ub)u.f=q.f;u.pop=T;sel=null;beep(330,.06);changed()}
+ const go2=()=>{if(o){o.r=u.r;o.c=u.c;if(!ob)o.f=ub?true:u.f}u.r=q.r;u.c=q.c;if(!ub)u.f=q.f};if(ub||ob){if(!keepPass(p,go2))return note(tr('nSeal'))}else go2();u.pop=T;sel=null;beep(330,.06);changed()}
+/* повернуть стену вдоль или поперёк */
+function turnWall(u){if(phase!=='prep'||P().offer)return;if(!turn(P(),u)){msg=tr('nSeal');beep(160,.12);buzz(25);toast(tr('nSealT'),tr('nSeal'));ui();return}u.pop=T;const q=pc(u.r,u.c);FXV.burst(q.x,vy(q.y),['#fff','#9cc6e2'],14,40);beep(260,.09,'square',.06,390);buzz(12);changed()}
 function changed(){tipOff();forms();save();ui()}
 const pt=e=>toField(e.clientX,e.clientY);
 /* пальцы на поле: один двигает карту, два приближают */
@@ -108,7 +110,7 @@ cv.addEventListener('pointerdown',e=>{if(!G)return;tipOff();if(touchDown(e))retu
 cv.addEventListener('pointermove',e=>{if(touchMove(e))return;const q=pt(e);if(aim&&(press||e.pointerType==='mouse'))aimAt(q);if(e.pointerType==='mouse'&&!drag&&phase==='prep')tipField(q);if(drag&&!drag.buy){edge={x:e.clientX,y:e.clientY,lift:0};drag.x=q.x;drag.y=q.y;if(Math.hypot(q.x-drag.sx,q.y-drag.sy)>4){drag.mv=true;tipOff()}}});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')tipOff()});
 cv.addEventListener('pointerup',e=>{edge=null;if(touchUp(e))return;if(aim&&press&&phase==='fight'){press=false;const a=aim;aim=null;doCast(a.s,a.k,ap.x,vy(ap.y+6));return}
- if(!drag||drag.buy)return;const d=drag;drag=null;if(phase!=='prep')return;if(d.mv){const s=slot(d.x,d.y);if(s)move(d.u,s);else ui()}else{sel=sel===d.u?null:d.u;ui()}});
+ if(!drag||drag.buy)return;const d=drag;drag=null;if(phase!=='prep')return;if(d.mv){const s=slot(d.x,d.y);if(s)move(d.u,s);else ui()}else if(sel===d.u&&d.u.type==='wall')turnWall(d.u);else{sel=sel===d.u?null:d.u;ui()}});
 cv.addEventListener('pointercancel',e=>{touchUp(e);edge=null;if(drag&&!drag.buy)drag=null;press=false});
 
 /* ---------- Подсказка с характеристиками ---------- */
@@ -170,9 +172,10 @@ function ui(){
  if(!G)return;hud();$('rnd').textContent=tr('round',G.round);if(!$('mid').dataset.sure)$('mid').querySelector('b').textContent=tr('menu');const p=P(),pr=phase==='prep'||phase==='wait'||phase==='hand';$('panel').className=pr?'prep':'fight';if(!pr){fightUi();return}
  const inf=$('info'),off=phase!=='prep',nm=u=>uN(u.type);
  if(phase==='wait')inf.innerHTML=`<p><b>${tr('waitT')}</b><br>${tr('waitD')}</p>`;
- else if(sel&&BL[sel.type]){const c=fixCost(sel);inf.innerHTML=`<p><b>${nm(sel)}</b> ${sel.hp<=0?tr('ruined'):sel.type==='trap'?'':tr('durab',Math.round(sel.hp*100))}<br>${sel.type==='decoy'?tr('looks',uN(sel.as)):uD(sel.type)}</p>${sel.type==='decoy'?`<button id="look">${tr('look')}</button>`:c?`<button id="fix" ${p.gold<c?'disabled':''}>${tr('repair')}<br>${coin(c)}</button>`:''}<button id="raze">${tr('remove')}<br>${coin(scrap(sel))}</button>`;
+ else if(sel&&BL[sel.type]){const c=fixCost(sel);inf.innerHTML=`<p><b>${nm(sel)}</b> ${sel.hp<=0?tr('ruined'):sel.type==='trap'?'':tr('durab',Math.round(sel.hp*100))}<br>${sel.type==='decoy'?tr('looks',uN(sel.as)):sel.type==='wall'?tr('turnTip'):uD(sel.type)}</p>${sel.type==='wall'?`<button id="turn">${tr('turn')}</button>`:''}${sel.type==='decoy'?`<button id="look">${tr('look')}</button>`:c?`<button id="fix" ${p.gold<c?'disabled':''}>${tr('repair')}<br>${coin(c)}</button>`:''}<button id="raze">${tr('remove')}<br>${coin(scrap(sel))}</button>`;
   $('raze').onclick=()=>{raze(p,sel);sel=null;beep(300,.1,'square',.05,120);changed()};
   if($('fix'))$('fix').onclick=()=>{if(fix(p,sel))beep(500,.1,'square',.05,800);changed()};
+  if($('turn'))$('turn').onclick=()=>turnWall(sel);
   if($('look'))$('look').onclick=()=>{sel.as=G.pool[(G.pool.indexOf(sel.as)+1)%G.pool.length];beep(440,.06);changed()}}
  else if(sel){const d=U[sel.type],m=mult(sel.star),fs=cur.filter(f=>f.on.includes(sel)).map(f=>FT[f.k][li()]);inf.innerHTML=`<p><b>${nm(sel)}${'★'.repeat(sel.star-1)}</b> ${tr('stats',Math.round(d.hp*m),Math.round(d.atk*m))}<br>${fs.length?`<em>${fs.join(', ')}</em>. `:''}${uD(sel.type)}</p><button id="sell">${tr('sellB')}<br>${coin(price(sel))}</button>`;$('sell').onclick=()=>{sell(p,sel);sel=null;beep(500,.08,'square',.05,300);changed()}}
  else inf.innerHTML=`<p><b>${tr('count',field(p).length,cap(p),p.blds.length,bcap(p))}</b><br>${msg}</p>${p.boons.length?`<button id="myB" class="ib" aria-label="${tr('myBoons')}">${p.boons.slice(-3).map(b=>`<img src="${IMG['i_'+b]}" alt="">`).join('')}</button>`:''}`;
@@ -202,13 +205,13 @@ function doBuy(i,at){if(phase!=='prep'||P().offer)return;const p=P(),r=buy(p,i,a
  if(typeof r==='string')return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',full:'nFull',cap:'nCap',lost:'nLost',busy:'nBusy'}[r],cap(p)));
  sel=null;if(r.up)r.u.pop=T;else drop(r.u,at);if(r.up){msg=tr('starUp',uN(r.u.type));tune([520,660,880]);if(r.u.f){const q=pc(r.u.r,r.u.c);FXV.burst(q.x,vy(q.y),['#ffc83d','#fff'],24,70)}}else{msg=r.u.f||at?`${uN(r.u.type)}. ${uD(r.u.type)}`:tr('toBench',uN(r.u.type));beep(440,.08,'square',.05,660)}changed()}
 function doBuild(t,at){if(phase!=='prep'||P().offer)return;const p=P(),r=build(p,t,at);
- if(!r.b)return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom',lost:'nLost',field:'nBOnly',taken:'nTaken'}[r],bcap(p)));
- msg=`${uN(t)}. ${uD(t)}`;drop(r.b,at);sel=null;beep(220,.12,'square',.06,330);changed()}
+ if(!r.b)return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom',lost:'nLost',field:'nBOnly',taken:'nTaken',seal:'nSeal'}[r],bcap(p)));
+ msg=`${uN(t)}. ${t==='wall'?tr('turnNew'):uD(t)}`;drop(r.b,at);sel=null;beep(220,.12,'square',.06,330);changed()}
 function doRoll(){const p=P();if(phase!=='prep'||p.offer||tab!=='u'||!reroll(p))return;beep(360,.07);save();ui()}
 $('roll').onclick=doRoll;$('go').onclick=ready;$('tab').onclick=()=>{tab=tab==='u'?'b':'u';sel=null;if(tab==='b')msg=tr('bldTip');ui();$('shop').scrollLeft=0};
 const SPEEDS=[1,1.5,2,3];$('spd').onclick=()=>{SET.speed=SPEEDS[(SPEEDS.indexOf(SET.speed)+1)%4];saveSet();$('spd').textContent=tr('speed',SET.speed)};
 $('mid').onclick=()=>{if(isNet()&&phase!=='end'){if($('mid').dataset.sure){delete $('mid').dataset.sure;Net.leave();go('menu')}else{$('mid').dataset.sure=1;$('mid').querySelector('b').textContent=tr('sure');setTimeout(()=>{delete $('mid').dataset.sure;$('mid').querySelector('b').textContent=tr('menu')},3000)}}else go('menu')};
-addEventListener('keydown',e=>{if(!$('game').classList.contains('on')||e.repeat||e.ctrlKey||e.metaKey||document.querySelector('.over.on')||!G)return;if(phase==='prep'){if('1234567890'.includes(e.key)){const i=(e.key+9)%10;if(tab==='u')P().shop[i]&&doBuy(i);else if(BTYPES[i])doBuild(BTYPES[i])}else if(e.code==='KeyR')doRoll();else if(e.code==='Space'){e.preventDefault();ready()}}else if(e.code==='KeyQ')tapSpell(me,1);else if(e.code==='KeyW')tapSpell(me,2)});
+addEventListener('keydown',e=>{if(!$('game').classList.contains('on')||e.repeat||e.ctrlKey||e.metaKey||document.querySelector('.over.on')||!G)return;if(phase==='prep'){if('1234567890'.includes(e.key)){const i=(e.key+9)%10;if(tab==='u')P().shop[i]&&doBuy(i);else if(BTYPES[i])doBuild(BTYPES[i])}else if(e.code==='KeyR')sel&&sel.type==='wall'?turnWall(sel):doRoll();else if(e.code==='Space'){e.preventDefault();ready()}}else if(e.code==='KeyQ')tapSpell(me,1);else if(e.code==='KeyW')tapSpell(me,2)});
 
 /* ---------- Экраны ---------- */
 function applyLang(){document.documentElement.lang=lang;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=tr(e.dataset.t));$('mLang').textContent=lang==='en'?'RU':'EN';$('mid').setAttribute('aria-label',tr('toMenu'));accUi();codex()}

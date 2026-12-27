@@ -117,10 +117,29 @@ const atF=(p,r,c)=>p.units.find(u=>u.f&&u.r===r&&u.c===c)||p.blds.find(b=>b.r===
 /* столбцы по порядку: f=0 от середины, f=1 от краёв; ряды: 0 первый, 1 средние, 2 последний */
 const colsBy=(f=0)=>Array.from({length:COLS},(_,i)=>i).sort((a,b)=>Math.abs(Math.abs(2*a-COLS+1)/(COLS-1)-f)-Math.abs(Math.abs(2*b-COLS+1)/(COLS-1)-f)||a-b);
 const rowsBy=l=>{const o=[];l.forEach((v,i)=>{if(v<0)o.push(v);else if(v===0)o.push(0);else if(v===2)o.push(ROWS-1);else{const m=Array.from({length:ROWS-2},(_,q)=>q+1);if(l[0]===2)m.reverse();else if(i===0&&l[1]===2)m.reverse();o.push(...m)}});return o};
-const cellBy=(p,rows,cs=colsBy())=>{for(const r of rows)for(const c of cs)if(ownCell(p,r,c)&&!atF(p,r,c))return{r,c};return null};
+const cellBy=(p,rows,cs=colsBy(),ok)=>{for(const r of rows)for(const c of cs)if(ownCell(p,r,c)&&!atF(p,r,c)&&(!ok||ok(r,c)))return{r,c};return null};
+/* ---------- Проход ----------
+   Стена вытянута вдоль ряда или, если повёрнута, вдоль столбца. SEG половина её длины, SEGR толщина с запасом на бойца; остальные постройки круглые. */
+const SEG=7,SEGR=9,BLDR=16;
+const wallAt=(b,x,y)=>b.rot?{x:b.x,y:clamp(y,b.y-SEG,b.y+SEG)}:{x:clamp(x,b.x-SEG,b.x+SEG),y:b.y};
+/* сколько клеток и построек на половине игрока оказались замурованы: туда не дойти от вражеской половины */
+let PASS={n:-1};
+function sealed(p){const g=2,y0=cell(1,0,0).y,w=Math.ceil(GW/g),h=Math.ceil((YB-y0)/g)+1;
+ if(PASS.n!==MAPN){const m=new Uint8Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=i*g,y=y0+j*g;m[j*w+i]=x>=11&&x<=GW-11&&y<=YB&&!hitObs(x,y,4)?1:0}PASS={n:MAPN,m}}
+ const m=PASS.m.slice(),solid=p.blds.filter(b=>b.type!=='trap'&&b.r>=0);
+ for(const b of solid){const q={...cell(0,b.r,b.c),rot:b.rot},wl=b.type==='wall',R=BLDR+2;for(let j=Math.max(0,Math.floor((q.y-R-y0)/g));j<=Math.min(h-1,Math.ceil((q.y+R-y0)/g));j++)for(let i=Math.max(0,Math.floor((q.x-R)/g));i<=Math.min(w-1,Math.ceil((q.x+R)/g));i++){const x=i*g,y=y0+j*g,c=wl?wallAt(q,x,y):q;if((x-c.x)*(x-c.x)+(y-c.y)*(y-c.y)<(wl?(SEGR+1.2)*(SEGR+1.2):(BLDR+1.2)*(BLDR+1.2)))m[j*w+i]=0}}
+ const st=[];for(let i=0;i<w;i++)if(m[i]===1){m[i]=2;st.push(i)}
+ while(st.length){const k=st.pop(),i=k%w;for(const n of[i?k-1:-1,i<w-1?k+1:-1,k-w,k+w])if(n>=0&&n<w*h&&m[n]===1){m[n]=2;st.push(n)}}
+ const open=(q,R)=>{for(let j=Math.max(0,Math.floor((q.y-R-y0)/g));j<=Math.min(h-1,Math.ceil((q.y+R-y0)/g));j++)for(let i=Math.max(0,Math.floor((q.x-R)/g));i<=Math.min(w-1,Math.ceil((q.x+R)/g));i++)if(m[j*w+i]===2&&(i*g-q.x)*(i*g-q.x)+(y0+j*g-q.y)*(y0+j*g-q.y)<=R*R)return true;return false};
+ let n=0;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){if(blkd(r,c))continue;const b=solid.find(v=>v.r===r&&v.c===c);if(b&&b.type==='wall')continue;if(!open(cell(0,r,c),b?BLDR+5:5))n++}return n}
+/* можно ли изменить расстановку построек действием f, не замуровав ничего нового; если нельзя, возвращает всё назад */
+function keepPass(p,f){const all=[...p.units,...p.blds].map(u=>[u,u.r,u.c,u.f,u.rot]),n=sealed(p);f();if(sealed(p)<=n)return true;for(const[u,r,c,o,t]of all){u.r=r;u.c=c;if(o!==undefined)u.f=o;if(t===undefined)delete u.rot;else u.rot=t}return false}
+/* клетка для постройки b (она пока снята с поля), которая никого не замурует */
+const bldCell=(p,b,cs)=>{const n=sealed(p);return cellBy(p,rowsBy(BROW[b.type]),cs||colsBy(BCOL[b.type]),b.type==='trap'?null:(r,c)=>{const o=[b.r,b.c],had=p.blds.includes(b);if(!had)p.blds.push(b);b.r=r;b.c=c;const k=sealed(p);b.r=o[0];b.c=o[1];if(!had)p.blds.pop();return k<=n})};
+const turn=(p,b)=>keepPass(p,()=>{b.rot=b.rot?0:1});
 const freeCell=(p,t,out)=>cellBy(p,rowsBy([out?[-1,0,1,2]:[0,1,2],[1,0,2],[2,1,0]][U[t].row]));
 /* враг захватил клетку: кто на ней стоял, уходит на другую */
-function evict(p){for(const u of[...p.units.filter(u=>u.f),...p.blds])if(!ownCell(p,u.r,u.c)){const b=!!BL[u.type];u.r=-9;const q=b?cellBy(p,rowsBy(BROW[u.type])):freeCell(p,u.type);if(q)Object.assign(u,q);else if(b)p.blds=p.blds.filter(v=>v!==u);else{u.f=false;u.r=0;u.c=-1;for(let c=0;c<BENCH;c++)if(!atB(p,c)){u.c=c;break}if(u.c<0)sell(p,u)}}}
+function evict(p){for(const u of[...p.units.filter(u=>u.f),...p.blds])if(!ownCell(p,u.r,u.c)){const b=!!BL[u.type];u.r=-9;const q=b?bldCell(p,u,colsBy()):freeCell(p,u.type);if(q)Object.assign(u,q);else if(b)p.blds=p.blds.filter(v=>v!==u);else{u.f=false;u.r=0;u.c=-1;for(let c=0;c<BENCH;c++)if(!atB(p,c)){u.c=c;break}if(u.c<0)sell(p,u)}}}
 function place(p,u){
  if(field(p).length<cap(p)){const q=freeCell(p,u.type);if(q){Object.assign(u,{f:true},q);return true}}
  for(let c=0;c<BENCH;c++)if(!atB(p,c)){Object.assign(u,{f:false,r:0,c});return true}
@@ -149,17 +168,17 @@ const BCOL={wall:0,tower:.6,trap:.6,decoy:.66,dome:0,fire:0,totem:.6,catapult:1,
 function build(p,t,at){
  if(p.gold<BL[t].cost)return'gold';if(p.blds.length>=bcap(p))return'cap';if(t==='barracks'&&p.blds.some(b=>b.type===t))return'one';
  if(at){if(!at.f||at.r<0)return'field';if(!ownCell(p,at.r,at.c))return'lost';if(atF(p,at.r,at.c))return'taken'}
- const q=at||cellBy(p,rowsBy(BROW[t]),colsBy(BCOL[t]));if(!q)return'room';
- const b={id:uid++,type:t,hp:1,r:q.r,c:q.c,nw:G.round};if(t==='decoy')b.as=pick(G.pool);
- p.blds.push(b);p.gold-=BL[t].cost;if(t==='barracks')p.disc=2;return{b}}
+ const b={id:uid++,type:t,hp:1,r:-9,c:0,nw:G.round},q=at||bldCell(p,b);if(!q)return'room';if(t==='decoy')b.as=pick(G.pool);
+ p.blds.push(b);if(!keepPass(p,()=>{b.r=q.r;b.c=q.c})){p.blds.pop();return'seal'}
+ p.gold-=BL[t].cost;if(t==='barracks')p.disc=2;return{b}}
 const fixCost=b=>b.hp>=.995?0:Math.max(1,Math.ceil(BL[b.type].cost*(1-b.hp)*.5));
 const scrap=b=>b.nw===G.round?BL[b.type].cost:b.hp<=0?0:Math.floor(BL[b.type].cost*b.hp/2);
 function fix(p,b){const c=fixCost(b);if(p.gold<c)return false;p.gold-=c;b.hp=1;return true}
 function raze(p,b){p.gold+=scrap(b);p.blds=p.blds.filter(v=>v!==b);if(b.type==='barracks')p.disc=0}
 function fill(p){let n=0;for(const u of bench(p).sort((a,b)=>b.star-a.star)){if(field(p).length>=cap(p))break;const q=freeCell(p,u.type);if(q){Object.assign(u,{f:true},q);n++}}return n}
-const armyOf=p=>({hero:p.hero,lv:p.lv,boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as}))});
+const armyOf=p=>({hero:p.hero,lv:p.lv,boons:p.boons,order:p.order,units:field(p).map(u=>({type:u.type,star:u.star,r:u.r,c:u.c})),blds:p.blds.filter(b=>b.hp>0).map(b=>({id:b.id,type:b.type,hp:b.hp,r:b.r,c:b.c,as:b.as,...(b.rot?{rot:1}:{})}))});
 /* что враг увидит в следующем раунде: обманка выглядит бойцом, ловушки не видно */
-const scoutOf=a=>[...a.units,...a.blds.map(b=>b.type==='decoy'?{type:b.as,star:1,r:b.r,c:b.c,fake:1}:{type:b.type,b:1,r:b.r,c:b.c,fake:b.type==='trap'?1:0})];
+const scoutOf=a=>[...a.units,...a.blds.map(b=>b.type==='decoy'?{type:b.as,star:1,r:b.r,c:b.c,fake:1}:{type:b.type,b:1,r:b.r,c:b.c,rot:b.rot?1:0,fake:b.type==='trap'?1:0})];
 
 /* ---------- Бот ---------- */
 /* уровни героя бота: доля от вложенного игроком, раскиданная случайно */
@@ -173,7 +192,7 @@ function botPrep(p,smart){
  const spread=()=>pick(Array.from({length:ROWS*COLS},(_,i)=>({r:i/COLS|0,c:i%COLS})).filter(q=>ownCell(p,q.r,q.c)&&!atF(p,q.r,q.c)));
  const buildOne=()=>{const have=p.blds.map(b=>b.type),w=[...want];for(const h of have){const i=w.indexOf(h);if(i>=0)w.splice(i,1)}
   if(!w.length||p.blds.length>=bcap(p)||p.gold<BL[w[0]].cost+(G.round===1?5:4))return false;
-  const r=build(p,w[0]);if(!r.b)return false;if(!smart)Object.assign(r.b,spread());return true};
+  const r=build(p,w[0]);if(!r.b)return false;if(!smart)keepPass(p,()=>Object.assign(r.b,spread()));return true};
  for(let i=0;i<Math.ceil(K.k);i++)buildOne();
  let rolls=smart?kN(6):Math.ceil(K.k);
  for(let k=0;k<50*K.k;k++){
@@ -182,7 +201,7 @@ function botPrep(p,smart){
   if(!need&&buildOne())continue;
   if(rolls-->0&&(p.gold>=4||p.free>0)){reroll(p);continue}break}
  const pow=u=>U[u.type].cost*mult(u.star);p.units.forEach(u=>u.f=false);
- if(smart){for(const b of p.blds)b.r=-9;for(const b of p.blds)Object.assign(b,cellBy(p,rowsBy(BROW[b.type]),rnd(1)<.5?colsBy(BCOL[b.type]):colsBy(BCOL[b.type]).map(c=>COLS-1-c))||{});p.blds=p.blds.filter(b=>b.r>=0)}
+ if(smart){for(const b of p.blds)b.r=-9;for(const b of p.blds)Object.assign(b,bldCell(p,b,rnd(1)<.5?colsBy(BCOL[b.type]):colsBy(BCOL[b.type]).map(c=>COLS-1-c))||{});p.blds=p.blds.filter(b=>b.r>=0)}
  p.order=smart?(p.units.some(u=>u.type==='sapper'||u.type==='bomber')&&rnd(1)<.4?'siege':p.units.filter(u=>U[u.type].row===2).length>=p.units.length*.5&&rnd(1)<.6?'hold':pick(['charge','charge','hunt'])):'charge';
  const all=[...p.units].sort((a,b)=>pow(b)-pow(a)),best=[];
  for(const u of all)if(best.length<cap(p)&&!(u.type==='healer'&&best.filter(v=>v.type==='healer').length>=kN(2)&&all.length>cap(p)))best.push(u);
@@ -247,7 +266,7 @@ function makeBattle(a,round,seed,cit){
  for(const s of[0,1]){
   for(const u of a[s].units){const q=cell(s,u.r,u.c),e=ent(u.type,s,q.x,q.y,mult(u.star),{star:u.star,jump:u.type==='rogue'?.35:u.type==='rider'?.2:u.type==='rocket'?.9:0,ch:['rider','harpoon','muskox'].includes(u.type)?1:0});
    if(bo[s].shield)e.sh+=e.max*.12*bo[s].shield;if(B.hero[s]==='guard'&&u.r===0)e.sh+=e.max*.14;buff(e,s,u);if(B.hero[s]==='beast')e.spd*=1.2;if(B.ord[s]==='charge'){e.spd*=1.15;e.atk*=1.09}if(B.hero[1-s]==='tide')e.chill=4;e.n0=1;B.u.push(e);if(u.type==='musher')for(const i of[-1,1])summon('husky',s,q.x+i*9,q.y+(s?-4:4),mult(u.star),{ill:0,up:1,pet:1})}
-  for(const b of a[s].blds){const q=cell(s,b.r,b.c),e=ent(b.type,s,q.x,q.y,bmul(round),{bid:b.id,as:b.as,t:b.type==='catapult'?2:.5});e.hp=e.max*b.hp;buff(e,s,b);if(B.hero[s]==='runes'&&b.type!=='trap')e.sh+=e.max*.35;B.u.push(e)}
+  for(const b of a[s].blds){const q=cell(s,b.r,b.c),e=ent(b.type,s,q.x,q.y,bmul(round),{bid:b.id,as:b.as,rot:b.rot?1:0,t:b.type==='catapult'?2:.5});e.hp=e.max*b.hp;buff(e,s,b);if(B.hero[s]==='runes'&&b.type!=='trap')e.sh+=e.max*.35;B.u.push(e)}
   for(const d of B.u)if(d.side===s&&d.type==='dome')for(const v of B.u)if(v.side===s&&v!==d&&v.type!=='trap'&&dist(d,v)<33)v.sh+=65*bmul(round);
   if(B.hero[s]==='emperor')for(let i=0;i<Math.round(K.k);i++)summon('penguin',s,CX+(i-(Math.round(K.k)-1)/2)*20,MID+(s?-1:1)*(GAP/2+27),.8+.24*round);B.army=B.army||[0,0];B.army[s]=B.u.filter(u=>u.side===s&&!u.bld).length}
  return B}
@@ -446,7 +465,7 @@ function step(){
      FXV.burst(e.x,e.y,'#fff',3,30);FXV.snd(crit?'crit':'hit')}}}}
  const L=B.u.filter(u=>u.hp>0&&u.leap<=0&&u.jump<=0&&u.type!=='trap');
  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.bld&&b.bld)continue;if((a.bld||b.bld)&&a.side===b.side)continue;
-  let dx=b.x-a.x,dy=b.y-a.y,d=sq(dx,dy);const R=a.bld||b.bld?16:14;if(d<R){if(d<.1){dx=rr()-.5;dy=.5;d=sq(dx,dy)}const k=(R-d)/d*(a.bld||b.bld?.9:.35);
+  const wa=a.type==='wall',wb=b.type==='wall',pa=wa?wallAt(a,b.x,b.y):a,pb=wb?wallAt(b,a.x,a.y):b;let dx=pb.x-pa.x,dy=pb.y-pa.y,d=sq(dx,dy);const R=wa||wb?SEGR:a.bld||b.bld?BLDR:14;if(d<R){if(d<.1){dx=rr()-.5;dy=.5;d=sq(dx,dy)}const k=(R-d)/d*(a.bld||b.bld?.9:.35);
    if(!a.bld){a.x-=dx*k;a.y-=dy*k;if(b.bld&&a.tg!==b&&a.taunt<=0){a.tg=b;a.think=1.6}}if(!b.bld){b.x+=dx*k;b.y+=dy*k;if(a.bld&&b.tg!==a&&b.taunt<=0){b.tg=a;b.think=1.6}}}}
  for(const u of L)if(!u.bld){if(NAV)eject(u);u.x=clamp(u.x,11,GW-11);u.y=clamp(u.y,YT,YB)}
  for(const s of B.shots){const q=s.tg,dx=q.x-s.x,dy=q.y-s.y,d=sq(dx,dy),v=s.v*dt;s.dx=dx;s.dy=dy;
