@@ -1,7 +1,7 @@
 /* ---------- Состояние ---------- */
 let phase='none',me=0,sel=null,drag=null,msg='',tab='u',aim=null,ap=null,over=0,glow=[],fseen='';
 const DIFFK=DIFFS;
-let heroSel=[store.get('hero','guard'),store.get('hero2','witch'),store.get('main',store.get('hero','guard'))].map(h=>HERO[h]?h:'guard'),diff=DIFFS.includes(store.get('diff'))?store.get('diff'):'norm',smode='bot',who=0;
+let heroSel=[store.get('hero','guard'),store.get('hero2','witch'),store.get('main',store.get('hero','guard'))].map(h=>HERO[h]?h:'guard'),mapSel=[SIZES.includes(store.get('size'))?store.get('size'):'s',KINDS.includes(store.get('map'))?store.get('map'):'rand'],diff=DIFFS.includes(store.get('diff'))?store.get('diff'):'norm',smode='bot',who=0;
 
 /* ---------- 3D-герой на экране ---------- */
 const View={host:null,k:null,yaw:-.45,v:0,act:0,kind:1,t:0,grow:1,drag:null,loopAct:0,ice:0,iceTo:0,tier:null,tm:0,em:0,
@@ -18,14 +18,15 @@ $('mHero').addEventListener('keydown',e=>{if(e.key==='Enter')openHeroes(2,'menu'
 /* ---------- Ход матча ---------- */
 /* в боях с ботом и по сети герой только из открытых */
 const owned=k=>progOwn(Acc.prog(),k),mainHero=()=>{if(!owned(heroSel[2]))heroSel[2]='guard';return heroSel[2]},lvMine=k=>Acc.prog().h[k]||LV0();
-function newMatch(mode,hs,names,df){me=0;const seed=Math.random()*2**31|0;G={mode,diff:df,seed,pool:poolOf(seed),round:0,turn:0,p:hs.map((h,i)=>newP(h,names[i]))};if(mode==='bot'){G.p[0].lv=[...lvMine(hs[0])];G.p[1].lv=botLv(G.p[0].lv,df);Acc.botStart(G)}nextRound()}
+function newMatch(mode,hs,names,df){me=0;const seed=Math.random()*2**31|0,size=mapSel[0],map=mode==='duo'&&mapSel[1]!=='rand'?mapSel[1]:kindOf(seed);setMap(size,map,seed);G={mode,diff:df,seed,size,map,pool:poolOf(seed,K.pool),round:0,turn:0,p:hs.map((h,i)=>newP(h,names[i]))};if(mode==='bot'){G.p[0].lv=[...lvMine(hs[0])];G.p[1].lv=botLv(G.p[0].lv,df);Acc.botStart(G)}nextRound()}
 function nextRound(){
- G.round++;if(G.mode==='net')pay(P());else{pay(G.p[0]);pay(G.p[1],G.mode==='bot'?(G.diff==='easy'&&G.round>1?-2:G.diff==='hard'?1:0):0)}
+ G.round++;if(G.mode==='net')pay(P());else{pay(G.p[0]);pay(G.p[1],G.mode==='bot'?(G.diff==='easy'&&G.round>1?-Math.round(2*K.inc(5)/11):G.diff==='hard'?1:0):0)}
  G.turn=0;G.botDone=false;save();openPrep()}
 function openPrep(){
  B=null;aim=null;sel=null;drag=null;tab='u';FX=[];TX=[];BOLT=[];BEAM=[];cast3=[null,null];fseen='';msg=tr('h'+Math.min(G.round-1,6));mFight=false;
- if(G.mode==='duo'){me=G.turn;phase='hand';curtain(P().name,tr(me?'handA':'handB'),tr('handGo'),()=>{phase='prep';forms();ui();boonSheet()});ui();return}
- phase='prep';forms();ui();if(isNet())Net.prep();boonSheet()}
+ if(G.mode==='duo'){me=G.turn;phase='hand';curtain(P().name,tr(me?'handA':'handB'),tr('handGo'),()=>{phase='prep';forms();ui();boonSheet();mapHello()});ui();return}
+ phase='prep';forms();ui();if(isNet())Net.prep();boonSheet();mapHello()}
+const mapHello=()=>{if(G.round===1)banner(tr('k_'+KIND),(isNet()?G.p[1-me].name+(G.cups&&G.cups[1-me]!=null?', '+tr('cupsCh',G.cups[1-me]):'')+'. ':'')+tr('mapNote',tr('z_'+G.size))+'. '+tr('d_'+KIND),2600)};
 function save(){if(G&&G.mode!=='net')store.set('save',G.p[0].hp>0&&G.p[1].hp>0?G:null)}
 /* построения игрока: какие сложились и кто светится */
 let cur=[];
@@ -33,8 +34,8 @@ function forms(){const p=P(),a=armyOf(p),U0=field(p),B0=p.blds.filter(b=>b.hp>0)
  const now=cur.map(f=>f.k),old=fseen.split(',');const nw=now.find(k=>!old.includes(k));if(nw&&phase==='prep'){toast(FT[nw][li()],FT[nw][4+li()]);sfx('ice')}fseen=now.join()}
 let toT=0;function toast(a,b=''){const t=$('toast');t.innerHTML=`<b>${a}</b>${b?`<span>${b}</span>`:''}`;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');clearTimeout(toT);toT=setTimeout(()=>t.classList.remove('on'),1700)}
 function toastMenu(t){setTimeout(()=>sheet(`<p>${t}</p>`,true),50)}
-function boonSheet(){const p=P();if(!p.offer)return;const o=p.offer;sheet(`<h2>${tr('boonT')}</h2><p class="note">${tr('boonD')}</p><div class="boons">${o.map((b,i)=>`<button data-b="${b}" style="--i:${i}"><img src="${IMG['i_'+b]}" alt=""><b>${RT[b][li()]}</b><span>${RT[b][2+li()]}</span></button>`).join('')}</div>`);
- $('sheet').querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(!takeBoon(p,b.dataset.b))return;closeSheet();tune([520,660,880]);toast(RT[b.dataset.b][li()],RT[b.dataset.b][2+li()]);save();forms();ui()})}
+function boonSheet(){const p=P();if(!p.offer)return;const o=p.offer;sheet(`<h2>${tr('boonT')}</h2><p class="note">${tr('boonD')}</p><div class="boons">${o.map((b,i)=>`<button data-b="${b}" style="--i:${i}"><img src="${IMG['i_'+b]}" alt=""><b>${RT[b][li()]}</b><span>${rD(b)}</span></button>`).join('')}</div>`);
+ $('sheet').querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(!takeBoon(p,b.dataset.b))return;closeSheet();tune([520,660,880]);toast(RT[b.dataset.b][li()],rD(b.dataset.b));save();forms();ui()})}
 function ready(){
  if(phase!=='prep'||P().offer)return;const p=P();
  if(!p.units.length)return note(tr('nBuy'));
@@ -73,11 +74,11 @@ $('sheet').addEventListener('click',e=>{if(e.target===$('sheet')&&$('sheet').dat
 const cT=[0,0];function callout(s,h,k){const i=G.mode==='duo'?s:s===me?0:1,e=$('call'+i);e.innerHTML=`<img src="${PORT[h][0]}" alt=""><b>${hT(h,k===2?4:2)}</b>`;e.className='call'+(i?' foe':'')+(k===2?' ult':'');void e.offsetWidth;e.classList.add('on');clearTimeout(cT[i]);cT[i]=setTimeout(()=>e.classList.remove('on'),k===2?1500:1000)}
 
 /* ---------- Управление полем ---------- */
-function slot(x,y){const c=Math.floor((x-6)/CW);if(c<0||c>=COLS||!G)return null;if(y>=OY-CH-10&&y<OY-6&&P().out.includes(c))return{f:true,r:-1,c};if(y>=OY&&y<OY+60)return{f:true,r:Math.floor((y-OY)/CH),c};if(y>=176&&y<=LH)return{f:false,r:0,c};return null}
+function slot(x,y){const c=Math.floor((x-6)/CW);if(c<0||c>=COLS||!G)return null;if(y>=OY-GAP-CH&&y<OY-GAP+Math.min(8,GAP/2)&&P().out.includes(c))return{f:true,r:-1,c};if(y>=OY&&y<OY+ROWS*CH)return{f:true,r:Math.floor((y-OY)/CH),c};if(y>=BY-3&&y<=LH)return{f:false,r:0,c};return null}
 const at=q=>q&&(q.f?atF(P(),q.r,q.c):atB(P(),q.c));
 function note(t){msg=t;sel=null;beep(160,.12);ui()}
 function move(u,q){const p=P(),o=at(q),ub=!!BL[u.type],ob=o&&!!BL[o.type];if(o===u)return;
- if(q.f&&!ownCell(p,q.r,q.c))return note(tr('nLost'));
+ if(q.f&&!ownCell(p,q.r,q.c))return note(tr(blkd(q.r,q.c)?'nRock':'nLost'));
  if(ub&&!q.f)return note(tr('nBOnly'));
  if(ob&&!u.f&&!ub)return note(tr('nBusy'));
  if((ub||ob)&&(q.r===-1||u.r===-1))return note(tr('nBOnly'));
@@ -85,7 +86,7 @@ function move(u,q){const p=P(),o=at(q),ub=!!BL[u.type],ob=o&&!!BL[o.type];if(o==
  if(o){o.r=u.r;o.c=u.c;if(!ob)o.f=ub?true:u.f}u.r=q.r;u.c=q.c;if(!ub)u.f=q.f;u.pop=T;sel=null;beep(330,.06);changed()}
 function changed(){tipOff();forms();save();ui()}
 const pt=e=>{const b=cv.getBoundingClientRect();return{x:(e.clientX-b.left)/b.width*LW,y:(e.clientY-b.top)/b.height*(LH+TOP)-TOP}};
-const aimAt=q=>{ap={x:clamp(q.x,8,136),y:clamp(q.y,20,150)}};let press=false;
+const aimAt=q=>{ap={x:clamp(q.x,8,GW-8),y:clamp(q.y,20,YB-5)}};let press=false;
 cv.addEventListener('pointerdown',e=>{if(!G)return;tipOff();const q=pt(e);
  if(phase==='fight'&&aim){aimAt(q);press=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
  if(phase!=='prep')return;const s=slot(q.x,q.y),u=at(s);
@@ -118,7 +119,7 @@ const wide=()=>innerWidth>=innerHeight;
 function shopTip(b){if(!b||b.classList.contains('sold')||!G||phase!=='prep')return;const p=P();let t,foot='';if(b.dataset.i){t=p.shop[+b.dataset.i];if(!t)return;const k=p.units.filter(u=>u.type===t&&u.star===1).length;if(k)foot=`<p class="y">${k>1?tr('tStarNow'):tr('tHave',k)}</p>`}else t=b.dataset.b;
  tipAt(b.getBoundingClientRect(),'s'+(b.dataset.i||'')+t,tipHtml(t,{foot}),wide()?'left':'up')}
 /* боец, постройка или тень врага под указателем */
-function tipField(q){const s=slot(q.x,q.y);let u=at(s),foe=false,x,y;if(u){const c=u.f===false?{x:bx(u.c),y:198}:pc(u.r,u.c);x=c.x;y=c.y}
+function tipField(q){const s=slot(q.x,q.y);let u=at(s),foe=false,x,y;if(u){const c=u.f===false?{x:bx(u.c),y:UY}:pc(u.r,u.c);x=c.x;y=c.y}
  else{const L=G.p[1-me].last,spy=P().hero==='spy';u=L.find(v=>{const c=cell(1,v.r,v.c);return Math.abs(q.x-c.x)<11&&q.y>c.y-17&&q.y<c.y+3&&(v.type!=='trap'||spy)});if(u){foe=true;const c=cell(1,u.r,u.c);x=c.x;y=c.y}}
  cv.style.cursor=u&&!foe?'grab':'';if(!u){if(tipK)tipOff();return}
  const b=cv.getBoundingClientRect(),X=v=>b.left+v/LW*b.width,Y=v=>b.top+(v+TOP)/(LH+TOP)*b.height,l=X(x-11),r=X(x+11),t=Y(y-17),d=Y(y+3),fs=foe?[]:cur.filter(f=>f.on.includes(u)).map(f=>f.k);
@@ -145,7 +146,7 @@ addEventListener('pointerup',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;i
  dragTo(e);const q=drag.out?null:slot(drag.x,drag.y),miss=!drag.out;grabEnd();if(phase!=='prep')return;if(q)g.i>=0?doBuy(g.i,q):doBuild(g.t,q);else if(miss)note(tr('nHere'))});
 addEventListener('pointercancel',e=>{if(grab&&e.pointerId===grab.id){grabEnd();tipOff()}});
 function doCast(s,k,x,y){if(isNet())Net.cast(x===undefined?[k]:[k,Math.round(x),Math.round(y)]);else if(!act(s,k,x,y))toast(tr('notNow'));else buzz(k===2?60:20);cntS='';fightUi()}
-function tapSpell(s,k){if(phase!=='fight'||!can(s,k))return;if(HERO[B.hero[s]].aim[k-1]){if(aim&&aim.s===s&&aim.k===k)aim=null;else{aim={s,k};press=false;const c=HERO[B.hero[s]].own?{x:72,y:s?60:132}:cluster(s);ap=c?{x:c.x,y:clamp(vy(c.y)-6,20,150)}:{x:72,y:60}}fightUi()}else doCast(s,k)}
+function tapSpell(s,k){if(phase!=='fight'||!can(s,k))return;if(HERO[B.hero[s]].aim[k-1]){if(aim&&aim.s===s&&aim.k===k)aim=null;else{aim={s,k};press=false;const c=HERO[B.hero[s]].own?{x:CX,y:CITY[s]+(s?31:-31)}:cluster(OWNAIM.includes(B.hero[s])?1-s:s);ap=c?{x:c.x,y:clamp(vy(c.y)-6,20,YB-5)}:{x:CX,y:60}}fightUi()}else doCast(s,k)}
 
 /* ---------- Панель ---------- */
 let banT=0;
@@ -162,11 +163,11 @@ function ui(){
   if($('look'))$('look').onclick=()=>{sel.as=G.pool[(G.pool.indexOf(sel.as)+1)%G.pool.length];beep(440,.06);changed()}}
  else if(sel){const d=U[sel.type],m=mult(sel.star),fs=cur.filter(f=>f.on.includes(sel)).map(f=>FT[f.k][li()]);inf.innerHTML=`<p><b>${nm(sel)}${'★'.repeat(sel.star-1)}</b> ${tr('stats',Math.round(d.hp*m),Math.round(d.atk*m))}<br>${fs.length?`<em>${fs.join(', ')}</em>. `:''}${uD(sel.type)}</p><button id="sell">${tr('sellB')}<br>${coin(price(sel))}</button>`;$('sell').onclick=()=>{sell(p,sel);sel=null;beep(500,.08,'square',.05,300);changed()}}
  else inf.innerHTML=`<p><b>${tr('count',field(p).length,cap(p),p.blds.length,bcap(p))}</b><br>${msg}</p>${p.boons.length?`<button id="myB" class="ib" aria-label="${tr('myBoons')}">${p.boons.slice(-3).map(b=>`<img src="${IMG['i_'+b]}" alt="">`).join('')}</button>`:''}`;
- if($('myB'))$('myB').onclick=()=>sheet(`<h2>${tr('myBoons')}</h2><div class="lst">${p.boons.map(b=>`<div><img src="${IMG['i_'+b]}" alt=""><p><b>${RT[b][li()]}</b><br>${RT[b][2+li()]}</p></div>`).join('')}</div>`,true);
+ if($('myB'))$('myB').onclick=()=>sheet(`<h2>${tr('myBoons')}</h2><div class="lst">${p.boons.map(b=>`<div><img src="${IMG['i_'+b]}" alt=""><p><b>${RT[b][li()]}</b><br>${rD(b)}</p></div>`).join('')}</div>`,true);
  $('ordB').innerHTML=`<img src="${IMG['i_'+p.order]}" alt=""><span><small>${tr('order')}</small>${OT[p.order][li()]}</span>`;$('ordB').disabled=off;
  $('frmB').innerHTML=`<b class="${cur.length?'has':''}">${cur.length}</b><span><small>${tr('forms')}</small>${cur.length?cur.map(f=>FT[f.k][li()]).join(', '):tr('formsNone')}</span>`;
  $('gold').innerHTML=coin(p.gold);$('roll').hidden=tab==='b';$('roll').innerHTML=tr('reroll')+(p.free>0?` <em>${tr('free')}</em>`:coin(1));$('roll').disabled=(p.gold<1&&p.free<1)||off;$('tab').textContent=tr(tab==='u'?'bldTab':'unitsTab');$('tab').disabled=off;$('go').disabled=off;$('go').textContent=tr(G.mode==='bot'?'go':'ready');
- $('shop').className=tab;
+ $('shop').className=tab+' z'+(G.size||'s');
  $('shop').innerHTML=tab==='u'?p.shop.map((t,i)=>{if(!t)return`<button disabled class="sold">${tr('bought')}</button>`;const n=p.units.filter(u=>u.type===t&&u.star===1).length,c=ucost(p,t);return`<button data-i="${i}" class="${n>=2?'up':''} ${t==='conq'?'epic':''}" ${off?'disabled':p.gold<c?'aria-disabled="true"':''} aria-label="${uN(t)}, ${c}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(c)}</span></button>`}).join('')
   :BTYPES.map(t=>`<button data-b="${t}" ${off?'disabled':p.gold<BL[t].cost?'aria-disabled="true"':''} aria-label="${uN(t)}, ${BL[t].cost}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(BL[t].cost)}</span></button>`).join('')}
 $('ordB').onclick=()=>{if(phase!=='prep')return;const p=P();sheet(`<h2>${tr('orderT')}</h2><div class="lst">${ORDERS.map(o=>`<button data-o="${o}" aria-pressed="${o===p.order}"><img src="${IMG['i_'+o]}" alt=""><p><b>${OT[o][li()]}</b><br>${OT[o][2+li()]}</p></button>`).join('')}</div>`,true);$('sheet').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{p.order=b.dataset.o;sfx('clang');closeSheet();save();ui()})};
@@ -185,16 +186,16 @@ $('spells').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if
 $('shop').onclick=e=>{if(skipClick&&e.detail){skipClick=0;return}const b=e.target.closest('button');if(!b)return;if(b.dataset.i)doBuy(+b.dataset.i);else if(b.dataset.b)doBuild(b.dataset.b)};
 const drop=(u,at)=>{u.fall=T;u.fh=at?12:u.f===false?24:70};
 function doBuy(i,at){if(phase!=='prep'||P().offer)return;const p=P(),r=buy(p,i,at);if(!r)return;
- if(typeof r==='string')return note(tr({gold:'nGold',full:'nFull',cap:'nCap',lost:'nLost',busy:'nBusy'}[r],cap(p)));
+ if(typeof r==='string')return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',full:'nFull',cap:'nCap',lost:'nLost',busy:'nBusy'}[r],cap(p)));
  sel=null;if(r.up)r.u.pop=T;else drop(r.u,at);if(r.up){msg=tr('starUp',uN(r.u.type));tune([520,660,880]);if(r.u.f){const q=pc(r.u.r,r.u.c);FXV.burst(q.x,vy(q.y),['#ffc83d','#fff'],24,70)}}else{msg=r.u.f||at?`${uN(r.u.type)}. ${uD(r.u.type)}`:tr('toBench',uN(r.u.type));beep(440,.08,'square',.05,660)}changed()}
 function doBuild(t,at){if(phase!=='prep'||P().offer)return;const p=P(),r=build(p,t,at);
- if(!r.b)return note(tr({gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom',lost:'nLost',field:'nBOnly',taken:'nTaken'}[r],bcap(p)));
+ if(!r.b)return note(tr(r==='lost'&&at&&blkd(at.r,at.c)?'nRock':{gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom',lost:'nLost',field:'nBOnly',taken:'nTaken'}[r],bcap(p)));
  msg=`${uN(t)}. ${uD(t)}`;drop(r.b,at);sel=null;beep(220,.12,'square',.06,330);changed()}
 function doRoll(){const p=P();if(phase!=='prep'||p.offer||tab!=='u'||!reroll(p))return;beep(360,.07);save();ui()}
 $('roll').onclick=doRoll;$('go').onclick=ready;$('tab').onclick=()=>{tab=tab==='u'?'b':'u';sel=null;if(tab==='b')msg=tr('bldTip');ui();$('shop').scrollLeft=0};
 const SPEEDS=[1,1.5,2,3];$('spd').onclick=()=>{SET.speed=SPEEDS[(SPEEDS.indexOf(SET.speed)+1)%4];saveSet();$('spd').textContent=tr('speed',SET.speed)};
 $('mid').onclick=()=>{if(isNet()&&phase!=='end'){if($('mid').dataset.sure){delete $('mid').dataset.sure;Net.leave();go('menu')}else{$('mid').dataset.sure=1;$('mid').querySelector('b').textContent=tr('sure');setTimeout(()=>{delete $('mid').dataset.sure;$('mid').querySelector('b').textContent=tr('menu')},3000)}}else go('menu')};
-addEventListener('keydown',e=>{if(!$('game').classList.contains('on')||e.repeat||e.ctrlKey||e.metaKey||document.querySelector('.over.on')||!G)return;if(phase==='prep'){if('123456789'.includes(e.key))tab==='u'?e.key<6&&doBuy(e.key-1):doBuild(BTYPES[e.key-1]);else if(e.code==='KeyR')doRoll();else if(e.code==='Space'){e.preventDefault();ready()}}else if(e.code==='KeyQ')tapSpell(me,1);else if(e.code==='KeyW')tapSpell(me,2)});
+addEventListener('keydown',e=>{if(!$('game').classList.contains('on')||e.repeat||e.ctrlKey||e.metaKey||document.querySelector('.over.on')||!G)return;if(phase==='prep'){if('1234567890'.includes(e.key)){const i=(e.key+9)%10;if(tab==='u')P().shop[i]&&doBuy(i);else if(BTYPES[i])doBuild(BTYPES[i])}else if(e.code==='KeyR')doRoll();else if(e.code==='Space'){e.preventDefault();ready()}}else if(e.code==='KeyQ')tapSpell(me,1);else if(e.code==='KeyW')tapSpell(me,2)});
 
 /* ---------- Экраны ---------- */
 function applyLang(){document.documentElement.lang=lang;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=tr(e.dataset.t));$('mLang').textContent=lang==='en'?'RU':'EN';$('mid').setAttribute('aria-label',tr('toMenu'));accUi();codex()}
@@ -210,13 +211,18 @@ function setup(){mainHero();$('setT').textContent=tr({bot:'bots',duo:'duo',net:'
  $('picks').innerHTML=(smode==='duo'?[0,1]:smode==='net'?[0]:[2]).map(i=>{const h=heroSel[i];return`<button class="pick" data-w="${i}"><img src="${PORT[h][0]}" alt=""><span>${smode==='duo'?`<small>${tr('player',i+1)}</small>`:''}<b>${hT(h,0)}</b><small>${tr('change')}</small></span></button>`}).join('');
  $('picks').querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{if(Net.want)return;openHeroes(+b.dataset.w,'setup')});
  const net=smode==='net'||smode==='rank';$('botBox').hidden=smode!=='bot';$('netBox').hidden=!net;$('start').hidden=net;$('start').textContent=tr('start');
- $('diffs').innerHTML=DIFFS.map(k=>`<button data-d="${k}" aria-pressed="${k===diff}">${tr(k)}</button>`).join('');$('diffTxt').innerHTML=tr(diff+'D')+'<br>'+(Acc.me?tr('botCap'):tr('guestNote'));if(net)Net.setup()}
+ $('diffs').innerHTML=DIFFS.map(k=>`<button data-d="${k}" aria-pressed="${k===diff}">${tr(k)}</button>`).join('');$('diffTxt').innerHTML=tr(diff+'D')+'<br>'+(Acc.me?tr('botCap'):tr('guestNote'));mapUi();if(net)Net.setup()}
+/* выбор карты: размер везде, кроме рейтинга, вид только вдвоём и с другом */
+function mapUi(){const b=$('mapBox'),rk=smode==='rank',kinds=smode==='duo'||smode==='net';if(Net.want){b.innerHTML='';return}if(rk){b.innerHTML=`<p class="note">${tr('rankMap')}</p>`;return}
+ const z=SIZE[mapSel[0]],pic=(k,s)=>`<img src="${mapPic(s,k)}" alt="">`;
+ b.innerHTML=`<h2>${tr('mapSize')}</h2><div class="seg maps">${SIZES.map(k=>`<button data-z="${k}" aria-pressed="${k===mapSel[0]}">${pic('field',k)}<b>${tr('z_'+k)}</b></button>`).join('')}</div><p class="note">${tr('zd',z.cols,z.rows,z.cap(20),z.bcap(20))}${kinds?'':' '+tr('randBot')}</p>`+(kinds?`<h2>${tr('mapKind')}</h2><div class="seg maps kinds">${['rand',...KINDS].map(k=>`<button data-m="${k}" aria-pressed="${k===mapSel[1]}">${k==='rand'?'<span class="q">?</span>':pic(k,mapSel[0])}<b>${tr('k_'+k)}</b></button>`).join('')}</div><p class="note">${tr('d_'+mapSel[1])}${smode==='net'?' '+tr('hostMap'):''}</p>`:'')}
+$('mapBox').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.z){mapSel[0]=b.dataset.z;store.set('size',mapSel[0])}else{mapSel[1]=b.dataset.m;store.set('map',mapSel[1])}sfx('tap');mapUi()};
 $('diffs').onclick=e=>{const b=e.target.closest('[data-d]');if(b){diff=b.dataset.d;store.set('diff',diff);sfx('tap');setup()}};
 $('start').onclick=()=>{if(smode==='duo'){go('game');newMatch('duo',heroSel.slice(0,2),[tr('player',1),tr('player',2)])}else startBot()};
 $('setBack').onclick=()=>{Net.leaveQ();go('menu')};Net.leaveQ=()=>{if(Net.want)Net.leave()};
 $('mBot').onclick=()=>openSetup('bot');$('mDuo').onclick=()=>openSetup('duo');$('mNet').onclick=()=>openSetup('net');$('mPlay').onclick=()=>{openSetup('rank');if(base()&&!store.get('net',null))Net.random()};$('mUnits').onclick=()=>go('codex');$('mGem').onclick=$('mHeroes').onclick=()=>openHeroes(2,'menu');$('mRank').onclick=()=>go('rank');$('mAcc').onclick=()=>go('acc');$('mSet').onclick=()=>go('opts');$('mLang').onclick=()=>setLang(lang==='en'?'ru':'en');
 /* сохранение могло остаться от прошлой версии: добавляем то, чего в нём ещё не было */
-function restore(g){g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds]){delete u.pop;delete u.fall}return q});return g}
+function restore(g){g.size=SIZE[g.size]?g.size:'s';g.map=KINDS.includes(g.map)?g.map:'field';setGeo(g);g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0,K.pool);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds]){delete u.pop;delete u.fall}return q});return g}
 $('mCont').onclick=()=>{const s=store.get('save',null);if(!s)return go('menu');try{go('game');G=restore(s);me=0;uid=1+Math.max(0,...G.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep()}catch(e){store.set('save',null);go('menu');toastMenu(tr('saveOld'))}};
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>go(b.dataset.to));
 document.addEventListener('click',e=>{if(e.target.closest('button')&&!$('game').classList.contains('on'))sfx('tap')});
@@ -245,7 +251,7 @@ let cT0='u';
 function codex(){const T0={u:'unitsTab',b:'bldTab',f:'forms',o:'orders',r:'rewards'};$('cTabs').innerHTML=Object.keys(T0).map(k=>`<button data-c="${k}" aria-pressed="${k===cT0}">${tr(T0[k])}</button>`).join('');const u=$('units');u.innerHTML='';
  const card=(im,t,a,b)=>`<div><img src="${im}" alt=""><b>${t}</b>${a?`<span class="note2">${a}</span>`:''}<span>${b}</span></div>`;
  if(cT0==='u')u.innerHTML=TYPES.map(t=>card(IMG[t],uN(t),tr('cost',U[t].cost,U[t].hp,U[t].atk),uD(t))).join('');if(cT0==='b')u.innerHTML=BTYPES.map(t=>card(IMG[t],uN(t),t==='trap'?tr('costT',BL[t].cost):tr('costB',BL[t].cost,BL[t].hp),uD(t))).join('');
- if(cT0==='f')u.append(formList([]));if(cT0==='o')u.innerHTML=ORDERS.map(o=>card(IMG['i_'+o],OT[o][li()],'',OT[o][2+li()])).join('');if(cT0==='r')u.innerHTML=BOONK.map(o=>card(IMG['i_'+o],RT[o][li()],'',RT[o][2+li()])).join('')}
+ if(cT0==='f')u.append(formList([]));if(cT0==='o')u.innerHTML=ORDERS.map(o=>card(IMG['i_'+o],OT[o][li()],'',OT[o][2+li()])).join('');if(cT0==='r')u.innerHTML=BOONK.map(o=>card(IMG['i_'+o],RT[o][li()],'',rD(o))).join('')}
 $('cTabs').onclick=e=>{const b=e.target.closest('[data-c]');if(b){cT0=b.dataset.c;codex()}};
 
 /* настройки */

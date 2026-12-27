@@ -1,7 +1,7 @@
 /* ---------- Сетевая игра ----------
    Сервер только пересылает расстановки и нажатия. Бой оба устройства считают сами, шаг в шаг,
    поэтому он у обоих одинаковый. TURN это 9 шагов боя, нажатие срабатывает через LAG таких отрезков. */
-const NETV=4;
+const NETV=5;
 const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],sent:-1,pend:null,stallT:0,peer:false,waitT:0,tries:0,want:false,rand:false,
  setup(){const b=$('netBox');if(!base()){b.innerHTML=`<p class="note">${tr('nNoServer')}</p>`;return}
   if(Net.want)return;if(smode==='rank'){b.innerHTML=`<p class="note" id="nMsg" role="status"></p><button class="hot big" id="nRand">${tr('play')}</button>`;$('nRand').onclick=Net.random}
@@ -10,19 +10,19 @@ const Net={ws:null,code:'',tok:'',s:0,TURN:9,LAG:3,inp:[{},{}],free:[1e9,1e9],se
   const old=store.get('net',null);if(old&&Date.now()-old.at<36e5){const q=document.createElement('button');q.className='gold big';q.textContent=tr('nBack');q.onclick=()=>Net.resume(old);b.prepend(q)}},
  say(t){if($('nMsg'))$('nMsg').textContent=t},
  mkCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(4));return[...r].map(x=>a[x%a.length]).join('')},
- lobby(t,code,d=''){$('netBox').innerHTML=`<div class="srch"><img src="${IMG.penguin}" alt=""><p>${t}</p>${code?`<p class="code">${code}</p>`:''}<p class="note">${d}</p><p class="note" id="nMsg" role="status"></p><div id="nMore"></div><button id="nStop">${tr('nStop')}</button></div>`;$('nStop').onclick=()=>{Net.leave();setup()}},
+ lobby(t,code,d=''){$('mapBox').innerHTML='';$('netBox').innerHTML=`<div class="srch"><img src="${IMG.penguin}" alt=""><p>${t}</p>${code?`<p class="code">${code}</p>`:''}<p class="note">${d}</p><p class="note" id="nMsg" role="status"></p><div id="nMore"></div><button id="nStop">${tr('nStop')}</button></div>`;$('nStop').onclick=()=>{Net.leave();setup()}},
  url(p){return base().replace(/^http/,'ws')+p},
  random(){Net.want=true;Net.lobby(tr('nFind'),'',tr('nFindD'));const w=Net.q=new WebSocket(Net.url('/ws/queue'));w.onopen=()=>w.send(JSON.stringify({t:'q',v:NETV,acc:Acc.tok}));
   const more=setTimeout(()=>{if(Net.q===w&&$('nMore')){$('nMore').innerHTML=`<button class="hot">${tr('nBotIn')}</button>`;$('nMore').firstChild.onclick=()=>{Net.leave();startBot()}}},15000);
   w.onmessage=e=>{const m=JSON.parse(e.data);clearTimeout(more);if(m.t==='room'){w.onclose=null;w.close();Net.q=null;Net.open(m.code,false,true)}else if(m.t==='err'){Net.want=false;w.onclose=null;w.close();setup();Net.say(tr('e_'+m.c))}};w.onclose=()=>{clearTimeout(more);if(Net.want){Net.want=false;setup();Net.say(tr('nLostC'))}}},
  open(code,make,rand){Net.want=true;Net.rand=!!rand;Net.code=code;Net.tok=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');Net.round0();G=null;Net.lobby(tr(make?'nSend':'nConn'),make?code:'');Net.dial(make?'new':rand?'any':'join')},
- dial(how){const w=Net.ws=new WebSocket(Net.url('/ws/room/'+Net.code));w.onopen=()=>{Net.tries=0;w.send(JSON.stringify({t:'hello',v:NETV,how,tok:Net.tok,hero:heroSel[Net.rand?2:0],name:Acc.guest,acc:Acc.tok||undefined}))};w.onmessage=e=>{if(w===Net.ws)Net.on(JSON.parse(e.data))};
+ dial(how){const w=Net.ws=new WebSocket(Net.url('/ws/room/'+Net.code));w.onopen=()=>{Net.tries=0;w.send(JSON.stringify({t:'hello',v:NETV,how,tok:Net.tok,hero:heroSel[Net.rand?2:0],size:mapSel[0],map:mapSel[1],name:Acc.guest,acc:Acc.tok||undefined}))};w.onmessage=e=>{if(w===Net.ws)Net.on(JSON.parse(e.data))};
   w.onclose=()=>{if(w!==Net.ws||!Net.want)return;if(!G){Net.want=false;setup();Net.say(tr('nFail'));return}if(Net.tries++<20)setTimeout(()=>Net.want&&w===Net.ws&&Net.dial('back'),Math.min(4000,500*Net.tries));banner(tr('nDrop'),tr('nRe'),2000)}},
  send(o){if(Net.ws&&Net.ws.readyState===1)Net.ws.send(JSON.stringify(o))},
  round0(){Net.inp=[{},{}];Net.free=[1e9,1e9];Net.sent=-1;Net.pend=null;Net.stallT=0},
  on(m){
   if(m.t==='err'){const t=tr('e_'+(m.c||'bad'));Net.want=false;const w=Net.ws;Net.ws=null;w.close();store.set('net',null);if(G){go('menu');toastMenu(t)}else{setup();Net.say(t)}return}
-  if(m.t==='start'){Net.peer=true;me=Net.s=m.s;go('game');G={mode:'net',ranked:m.ranked,seed:m.seed,pool:poolOf(m.seed),round:0,turn:0,p:m.heroes.map((h,i)=>newP(HERO[h]?h:'guard',m.names[i],m.lv&&m.lv[i])),cups:m.cups};nextRound();const o=1-me;banner(tr('fight'),m.names[o]+(m.cups[o]!==null?', '+tr('cupsCh',m.cups[o]):''),2000);return}
+  if(m.t==='start'){Net.peer=true;me=Net.s=m.s;go('game');const size=SIZE[m.size]?m.size:'m',map=KINDS.includes(m.map)?m.map:kindOf(m.seed);setMap(size,map,m.seed);G={mode:'net',ranked:m.ranked,seed:m.seed,size,map,pool:poolOf(m.seed,K.pool),round:0,turn:0,p:m.heroes.map((h,i)=>newP(HERO[h]?h:'guard',m.names[i],m.lv&&m.lv[i])),cups:m.cups};nextRound();return}
   if(m.t==='cups'){if(m.me)Acc.set(Acc.tok,m.me);cupsGot(m);const w=Net.ws;Net.ws=null;Net.want=false;if(w)w.close();return}
   if(m.t==='peer'){Net.peer=m.on;if(G&&phase!=='end')banner(tr(m.on?'nPeerOn':'nPeerOff'),m.on?'':tr('nPeerW'),1800);return}
   if(m.t==='left'){if(G&&phase!=='end'){endMatch('left')}return}

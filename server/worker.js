@@ -1,7 +1,7 @@
 // Сервер «Antarctic»: раздаёт игру, соединяет соперников, хранит аккаунты и рейтинг.
 import {DurableObject} from 'cloudflare:workers';
 import {GEMS,progNew,progOwn,progOpen,progUp,progWorth,LV0} from './prog.mjs'; // создаёт build.js из game/prog.js
-const json=o=>JSON.stringify(o),V=4,DAY=864e5;
+const json=o=>JSON.stringify(o),V=5,DAY=864e5;
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'content-type,authorization','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400'};
 const reply=(o,status=200)=>new Response(json(o),{status,headers:{...CORS,'content-type':'application/json','cache-control':'no-store'}});
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),enc=s=>new TextEncoder().encode(s),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc(s))),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -97,12 +97,14 @@ export class Room extends DurableObject{
     w.send(json({t:'sync',f:this.s.f||null}));this.to(1-i,{t:'peer',on:true});if(!this.socks(1-i).length)w.send(json({t:'peer',on:false}));return}
    const u=m.acc?await rank(this.env).who(m.acc):null,uid=u?u.uid:null,name=u?u.name:(/^Guest\d{1,6}$/.test(m.name)?m.name:'Guest'),cups=u?u.cups:null,h=u?u.h:null;
    if(this.s&&(this.s.tok.length===2||!this.socks(0).length)){if(Date.now()-this.s.at>36e5||this.s.tok.length<2){const rs=this.rs;await this.wipe();this.rs=rs}else return err('busy')}
-   if(!this.s){if(m.how==='join')return err('none');this.s={tok:[tok],heroes:[hero],names:[name],cups:[cups],who:[uid],own:[h],at:Date.now(),seed:crypto.getRandomValues(new Int32Array(1))[0],army:[null,null],hp:null,f:null,end:[null,null]};w.serializeAttachment({i:0});await this.save();await this.ctx.storage.setAlarm(Date.now()+36e5);return}
+   if(!this.s){if(m.how==='join')return err('none');this.s={tok:[tok],heroes:[hero],names:[name],cups:[cups],who:[uid],own:[h],at:Date.now(),seed:crypto.getRandomValues(new Int32Array(1))[0],army:[null,null],hp:null,f:null,end:[null,null],
+     size:this.rs||!['s','m','l'].includes(m.size)?'m':m.size,map:this.rs||!['field','river','rocks','lake','canyon'].includes(m.map)?'rand':m.map}; /* в рейтинге всегда средняя карта и случайный вид */
+    w.serializeAttachment({i:0});await this.save();await this.ctx.storage.setAlarm(Date.now()+36e5);return}
    if(m.how==='new')return err('taken');const s=this.s;
    s.tok.push(tok);s.heroes.push(hero);s.names.push(name);s.cups.push(cups);s.who.push(uid);s.own.push(h);s.at=Date.now();s.ranked=!!this.rs&&(this.rs.uids[0]===s.who[0]&&this.rs.uids[1]===uid||this.rs.uids[1]===s.who[0]&&this.rs.uids[0]===uid);
    /* рейтинговый бой: только свои герои и своя прокачка. С другом открыты все, прокачка выключена */
    s.lv=[LV0(),LV0()];if(s.ranked)for(const i of[0,1]){const o=s.own[i];if(!o)continue;if(!progOwn({h:o},s.heroes[i]))s.heroes[i]='guard';s.lv[i]=o[s.heroes[i]]}delete s.own;w.serializeAttachment({i:1});await this.save();
-   for(const i of[0,1])this.to(i,{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,lv:s.lv});return}
+   for(const i of[0,1])this.to(i,{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked,lv:s.lv,size:s.size,map:s.map});return}
   const a=w.deserializeAttachment(),s=this.s;if(!a||!s)return;const i=a.i,f=s.f;
   if(m.t==='army'){if(!Number.isInteger(m.r)||(f&&m.r<=f.r))return;s.army[i]={r:m.r,a:m.a,at:Date.now()};s.at=Date.now();
    const[x,y]=s.army;if(x&&y&&x.r===y.r){s.f={r:m.r,seed:crypto.getRandomValues(new Int32Array(1))[0],a:[x.a,y.a],hp:s.hp,inp:[[],[]],top:[2,2],free:[null,null]};s.army=[null,null];const g=s.f;for(const k of[0,1])this.to(k,{t:'fight',r:g.r,seed:g.seed,a:g.a,hp:g.hp})}
