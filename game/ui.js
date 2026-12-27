@@ -83,18 +83,67 @@ function move(u,q){const p=P(),o=at(q),ub=!!BL[u.type],ob=o&&!!BL[o.type];if(o==
  if((ub||ob)&&(q.r===-1||u.r===-1))return note(tr('nBOnly'));
  if(!ub&&q.f&&!u.f&&!o&&field(p).length>=cap(p))return note(tr('nCap',cap(p)));
  if(o){o.r=u.r;o.c=u.c;if(!ob)o.f=ub?true:u.f}u.r=q.r;u.c=q.c;if(!ub)u.f=q.f;u.pop=T;sel=null;beep(330,.06);changed()}
-function changed(){forms();save();ui()}
+function changed(){tipOff();forms();save();ui()}
 const pt=e=>{const b=cv.getBoundingClientRect();return{x:(e.clientX-b.left)/b.width*LW,y:(e.clientY-b.top)/b.height*(LH+TOP)-TOP}};
 const aimAt=q=>{ap={x:clamp(q.x,8,136),y:clamp(q.y,20,150)}};let press=false;
-cv.addEventListener('pointerdown',e=>{if(!G)return;const q=pt(e);
+cv.addEventListener('pointerdown',e=>{if(!G)return;tipOff();const q=pt(e);
  if(phase==='fight'&&aim){aimAt(q);press=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
  if(phase!=='prep')return;const s=slot(q.x,q.y),u=at(s);
  if(sel&&s&&!u){move(sel,s);return}
- if(u){drag={u,b:!!BL[u.type],x:q.x,y:q.y,sx:q.x,sy:q.y,mv:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}else{sel=null;ui()}});
-cv.addEventListener('pointermove',e=>{const q=pt(e);if(aim)aimAt(q);if(drag){drag.x=q.x;drag.y=q.y;if(Math.hypot(q.x-drag.sx,q.y-drag.sy)>4)drag.mv=true}});
+ if(u){drag={u,b:!!BL[u.type],x:q.x,y:q.y,sx:q.x,sy:q.y,mv:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}else{sel=null;ui();if(e.pointerType!=='mouse')tipField(q)}});
+cv.addEventListener('pointermove',e=>{const q=pt(e);if(aim)aimAt(q);if(e.pointerType==='mouse'&&!drag&&phase==='prep')tipField(q);if(drag&&!drag.buy){drag.x=q.x;drag.y=q.y;if(Math.hypot(q.x-drag.sx,q.y-drag.sy)>4){drag.mv=true;tipOff()}}});
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')tipOff()});
 cv.addEventListener('pointerup',()=>{if(aim&&press&&phase==='fight'){press=false;const a=aim;aim=null;doCast(a.s,a.k,ap.x,vy(ap.y+6));return}
- if(!drag)return;const d=drag;drag=null;if(phase!=='prep')return;if(d.mv){const s=slot(d.x,d.y);if(s)move(d.u,s);else ui()}else{sel=sel===d.u?null:d.u;ui()}});
-cv.addEventListener('pointercancel',()=>{drag=null;press=false});
+ if(!drag||drag.buy)return;const d=drag;drag=null;if(phase!=='prep')return;if(d.mv){const s=slot(d.x,d.y);if(s)move(d.u,s);else ui()}else{sel=sel===d.u?null:d.u;ui()}});
+cv.addEventListener('pointercancel',()=>{if(drag&&!drag.buy)drag=null;press=false});
+
+/* ---------- Подсказка с характеристиками ---------- */
+let tipU=null,tipK='',tipT=0;
+function tipOff(){clearTimeout(tipT);tipU=null;tipK='';$('tip').className=''}
+const TMAX={hp:900,atk:62,dps:62,rng:92,spd:62};
+function tipHtml(type,o={}){
+ const p=o.foe?null:P(),bld=!!BL[type],d=U[type]||BL[type],s=statOf(p,type,o.star||1,o.fs||[]),z=statOf(null,type,o.star||1),n=v=>{v=v<20?Math.round(v*10)/10:Math.round(v);return li()?String(v).replace('.',','):v};
+ const row=(k,v,b,max,txt)=>{const w=x=>Math.min(100,Math.sqrt(x/max)*100),up=Math.round(v-b);return`<li><span>${tr('t_'+k)}</span><i><u style="width:${w(v)}%"></u><s style="width:${w(Math.min(b,v))}%"></s></i><b>${txt||n(v)}${up>0&&!txt?` <em>+${up}</em>`:''}</b></li>`};
+ let r='';if(type!=='trap')r+=row('hp',s.hp,z.hp,TMAX.hp);
+ if(s.atk&&type!=='bomber')r+=row('atk',s.atk,z.atk,TMAX.atk)+row('dps',s.atk*s.rate,z.atk*z.rate,TMAX.dps);
+ if(s.blast)r+=row('blast',s.blast,z.blast,900);if(s.heal)r+=row('heal',s.heal,z.heal,40);if(s.shield)r+=row('shield',s.shield,z.shield,200);if(s.regen)r+=row('regen',3,3,5,'3%');
+ if(s.rng&&type!=='bomber')r+=row('rng',s.rng,z.rng,TMAX.rng,s.rng<30?tr('melee'):tr('cells',n(Math.round(s.rng/CW*2)/2)));if(s.spd)r+=row('spd',s.spd,z.spd,TMAX.spd,tr(s.spd<27?'slow':s.spd<40?'medium':'fast'));
+ const fs=(o.fs||[]).map(k=>FT[k][li()]);let ft=o.foot||'';if(fs.length)ft+=`<p class="g">${tr('forms')}: ${fs.join(', ')}</p>`;
+ return`<header><img src="${IMG[type]}" alt=""><div><h3>${uN(type)}${'★'.repeat((o.star||1)-1)}</h3><p>${uD(type)}</p></div></header><ul>${r}</ul>${ft}`}
+/* рядом с тем, на что показали, и всегда целиком на экране */
+function tipAt(a,key,html,side){clearTimeout(tipT);const t=$('tip');if(key===tipK&&t.className)return;tipK=key;t.innerHTML=html;t.className='on';const A=$('app').getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight,g=12;let x,y;
+ if(side==='up'){x=a.left+a.width/2-w/2;y=a.top-h-g;if(y<A.top+4)y=a.bottom+g}else{x=side==='right'?cv.getBoundingClientRect().right+g:$('panel').getBoundingClientRect().left-w-g;y=a.top+a.height/2-h/2}
+ t.style.left=clamp(x,A.left+6,Math.max(A.left+6,A.right-w-6))-A.left+'px';t.style.top=clamp(y,A.top+6,Math.max(A.top+6,A.bottom-h-6))-A.top+'px'}
+const wide=()=>innerWidth>=innerHeight;
+function shopTip(b){if(!b||b.classList.contains('sold')||!G||phase!=='prep')return;const p=P();let t,foot='';if(b.dataset.i){t=p.shop[+b.dataset.i];if(!t)return;const k=p.units.filter(u=>u.type===t&&u.star===1).length;if(k)foot=`<p class="y">${k>1?tr('tStarNow'):tr('tHave',k)}</p>`}else t=b.dataset.b;
+ tipAt(b.getBoundingClientRect(),'s'+(b.dataset.i||'')+t,tipHtml(t,{foot}),wide()?'left':'up')}
+/* боец, постройка или тень врага под указателем */
+function tipField(q){const s=slot(q.x,q.y);let u=at(s),foe=false,x,y;if(u){const c=u.f===false?{x:bx(u.c),y:198}:pc(u.r,u.c);x=c.x;y=c.y}
+ else{const L=G.p[1-me].last,spy=P().hero==='spy';u=L.find(v=>{const c=cell(1,v.r,v.c);return Math.abs(q.x-c.x)<11&&q.y>c.y-17&&q.y<c.y+3&&(v.type!=='trap'||spy)});if(u){foe=true;const c=cell(1,u.r,u.c);x=c.x;y=c.y}}
+ cv.style.cursor=u&&!foe?'grab':'';if(!u){if(tipK)tipOff();return}
+ const b=cv.getBoundingClientRect(),X=v=>b.left+v/LW*b.width,Y=v=>b.top+(v+TOP)/(LH+TOP)*b.height,l=X(x-11),r=X(x+11),t=Y(y-17),d=Y(y+3),fs=foe?[]:cur.filter(f=>f.on.includes(u)).map(f=>f.k);
+ let foot=foe?`<p class="r">${tr('tShadow')}</p>`:u.type==='decoy'?`<p class="y">${tr('looks',uN(u.as))}</p>`:BL[u.type]&&u.type!=='trap'?`<p class="y">${u.hp>0?tr('durab',Math.round(u.hp*100)):tr('ruined')}</p>`:'';
+ tipU=foe?null:u;tipAt({left:l,right:r,top:t,bottom:d,width:r-l,height:d-t},(foe?'f':'m')+(u.id||u.r+'.'+u.c)+u.type+fs,tipHtml(u.type,{star:u.star,foe,fs,foot}),wide()?'right':'up')}
+
+/* ---------- Покупка перетаскиванием: из магазина прямо на клетку ---------- */
+let grab=null,skipClick=0;
+const shopB=e=>e.target.closest('#shop button[data-i],#shop button[data-b]');
+$('shop').addEventListener('dragstart',e=>e.preventDefault());
+$('shop').addEventListener('contextmenu',e=>e.preventDefault());
+$('shop').addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&!grab){const b=shopB(e);clearTimeout(tipT);if(b)tipT=setTimeout(()=>shopTip(b),tipK?0:110)}});
+$('shop').addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget&&e.relatedTarget.closest&&shopB({target:e.relatedTarget})===shopB(e)))tipOff()});
+$('shop').addEventListener('pointerdown',e=>{const b=shopB(e);skipClick=0;if(!b||phase!=='prep'||P().offer||grab||e.button)return;const i=b.dataset.i?+b.dataset.i:-1,t=i>=0?P().shop[i]:b.dataset.b;
+ grab={id:e.pointerId,b,i,t,x:e.clientX,y:e.clientY,on:false};if(e.pointerType!=='mouse')grab.hold=setTimeout(()=>{if(grab&&!grab.on){shopTip(b);skipClick=1;buzz(12)}},330)});
+function dragTo(e){const g=grab,q=pt(e),r=cv.getBoundingClientRect(),out=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom,lift=e.pointerType==='mouse'?0:14;
+ drag.x=q.x;drag.y=q.y-lift;drag.out=out;const h=$('ghost'),A=$('app').getBoundingClientRect();h.hidden=!out;h.style.left=e.clientX-A.left+'px';h.style.top=e.clientY-A.top-lift*2+'px'}
+function grabEnd(){if(!grab)return;clearTimeout(grab.hold);grab.b.classList.remove('lift');grab=null;if(drag&&drag.buy)drag=null;$('ghost').hidden=true;document.body.classList.remove('drg')}
+addEventListener('pointermove',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(phase!=='prep')return grabEnd();
+ if(!g.on){if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;clearTimeout(g.hold);skipClick=1;tipOff();const p=P(),c=g.i>=0?ucost(p,g.t):BL[g.t].cost;if(p.gold<c){grabEnd();skipClick=1;return note(tr('nGold'))}
+  g.on=true;sel=null;g.b.classList.add('lift');document.body.classList.add('drg');$('ghost').src=IMG[g.t];const b=!!BL[g.t];drag={buy:1,b,mv:true,u:{type:g.t,star:1,hp:1,as:G.pool[0]}};beep(520,.05,'square',.04,700)}
+ dragTo(e)});
+addEventListener('pointerup',e=>{const g=grab;if(!g||e.pointerId!==g.id)return;if(!g.on){clearTimeout(g.hold);grab=null;if(e.pointerType!=='mouse')tipOff();return}
+ dragTo(e);const q=drag.out?null:slot(drag.x,drag.y),miss=!drag.out;grabEnd();if(phase!=='prep')return;if(q)g.i>=0?doBuy(g.i,q):doBuild(g.t,q);else if(miss)note(tr('nHere'))});
+addEventListener('pointercancel',e=>{if(grab&&e.pointerId===grab.id){grabEnd();tipOff()}});
 function doCast(s,k,x,y){if(isNet())Net.cast(x===undefined?[k]:[k,Math.round(x),Math.round(y)]);else if(!act(s,k,x,y))toast(tr('notNow'));else buzz(k===2?60:20);cntS='';fightUi()}
 function tapSpell(s,k){if(phase!=='fight'||!can(s,k))return;if(HERO[B.hero[s]].aim[k-1]){if(aim&&aim.s===s&&aim.k===k)aim=null;else{aim={s,k};press=false;const c=HERO[B.hero[s]].own?{x:72,y:s?60:132}:cluster(s);ap=c?{x:c.x,y:clamp(vy(c.y)-6,20,150)}:{x:72,y:60}}fightUi()}else doCast(s,k)}
 
@@ -118,27 +167,29 @@ function ui(){
  $('frmB').innerHTML=`<b class="${cur.length?'has':''}">${cur.length}</b><span><small>${tr('forms')}</small>${cur.length?cur.map(f=>FT[f.k][li()]).join(', '):tr('formsNone')}</span>`;
  $('gold').innerHTML=coin(p.gold);$('roll').hidden=tab==='b';$('roll').innerHTML=tr('reroll')+(p.free>0?` <em>${tr('free')}</em>`:coin(1));$('roll').disabled=(p.gold<1&&p.free<1)||off;$('tab').textContent=tr(tab==='u'?'bldTab':'unitsTab');$('tab').disabled=off;$('go').disabled=off;$('go').textContent=tr(G.mode==='bot'?'go':'ready');
  $('shop').className=tab;
- $('shop').innerHTML=tab==='u'?p.shop.map((t,i)=>{if(!t)return`<button disabled class="sold">${tr('bought')}</button>`;const n=p.units.filter(u=>u.type===t&&u.star===1).length,c=ucost(p,t);return`<button data-i="${i}" class="${n>=2?'up':''} ${t==='conq'?'epic':''}" ${p.gold<c||off?'disabled':''} aria-label="${uN(t)}, ${c}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(c)}</span></button>`}).join('')
-  :BTYPES.map(t=>`<button data-b="${t}" ${p.gold<BL[t].cost||off?'disabled':''} aria-label="${uN(t)}, ${BL[t].cost}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(BL[t].cost)}</span></button>`).join('')}
+ $('shop').innerHTML=tab==='u'?p.shop.map((t,i)=>{if(!t)return`<button disabled class="sold">${tr('bought')}</button>`;const n=p.units.filter(u=>u.type===t&&u.star===1).length,c=ucost(p,t);return`<button data-i="${i}" class="${n>=2?'up':''} ${t==='conq'?'epic':''}" ${off?'disabled':p.gold<c?'aria-disabled="true"':''} aria-label="${uN(t)}, ${c}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(c)}</span></button>`}).join('')
+  :BTYPES.map(t=>`<button data-b="${t}" ${off?'disabled':p.gold<BL[t].cost?'aria-disabled="true"':''} aria-label="${uN(t)}, ${BL[t].cost}"><img src="${IMG[t]}" alt=""><b>${uN(t)}</b><span>${coin(BL[t].cost)}</span></button>`).join('')}
 $('ordB').onclick=()=>{if(phase!=='prep')return;const p=P();sheet(`<h2>${tr('orderT')}</h2><div class="lst">${ORDERS.map(o=>`<button data-o="${o}" aria-pressed="${o===p.order}"><img src="${IMG['i_'+o]}" alt=""><p><b>${OT[o][li()]}</b><br>${OT[o][2+li()]}</p></button>`).join('')}</div>`,true);$('sheet').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{p.order=b.dataset.o;sfx('clang');closeSheet();save();ui()})};
 const formList=on=>{const d=document.createElement('div');d.className='forms';for(const k of[...FORMS].sort((a,b)=>on.includes(b)-on.includes(a))){const e=document.createElement('div');if(on.includes(k))e.className='on';const c=formPic(k);c.className='fp';e.append(c);const q=document.createElement('p');q.innerHTML=`<b>${FT[k][li()]}</b><br>${FT[k][2+li()]}<br><em>${FT[k][4+li()]}</em>`;e.append(q);d.append(e)}return d};
 $('frmB').onclick=()=>{sheet(`<h2>${tr('forms')}</h2><p class="note">${tr('formsD')}</p><div id="fl"></div>`,true);$('fl').append(formList(cur.map(f=>f.k)))};
 function spellBox(s){const h=B?B.hero[s]:G.p[s].hero,b=k=>{const i=k===1?2:4,ok=B&&can(s,k)&&phase==='fight',on=aim&&aim.s===s&&aim.k===k;return`<button data-s="${s}" data-k="${k}" class="sp t${col(s)} ${k===2?'ul':''} ${on?'aim':''}" ${ok?'':'disabled'}><b>${on?tr('cancel'):hT(h,i)}</b><small>${tr(k===1?'skill':'ult')}, ${ECOST[k]}</small></button>`};
  return`<div class="hb"><div class="en t${col(s)}"><i id="en${s}"></i><u></u><span id="ent${s}"></span></div><div class="sps">${b(1)}${b(2)}</div></div>`}
 function fightUi(){
+ if(grab)grabEnd();if(tipK)tipOff();
  if(phase==='prep'||!G)return;const duo=G.mode==='duo',s=me,h=B&&B.hero[s];
  $('info').innerHTML=aim?`<p><b>${tr('aimT')}</b><br>${tr('aimD')}</p>`:phase!=='fight'?`<p><b>${tr('overT')}</b><br>${tr('overD')}</p>`:duo?`<p>${tr('fightD')}</p>`:`<img src="${PORT[h][0]}" alt=""><p class="sm"><b>${hT(h,2)}</b> ${hT(h,3)}<br><b>${hT(h,4)}</b> ${hT(h,5)}</p>`;
  $('spells').innerHTML=duo?spellBox(0)+spellBox(1):spellBox(me);$('spells').className=duo?'duo':'solo';$('spd').hidden=isNet();$('spd').textContent=tr('speed',SET.speed);cntS='';cnt()}
 let cntS='',enS='';function cnt(){if(!B)return;const duo=G.mode==='duo',n=duo?[G.p[0].name,G.p[1].name]:[tr('yours'),tr('theirs')],o=duo?[0,1]:[me,1-me],s=o.map((i,k)=>`<b>${esc(n[k])}: ${alive(i).length}</b>`).join('');if(s!==cntS){cntS=s;$('cnt').innerHTML=s}
  let e='';for(const i of duo?[0,1]:[me]){const v=B.en[i],b=$('en'+i);if(b){b.style.transform=`scaleX(${v/100})`;b.parentNode.classList.toggle('full',v>=100);$('ent'+i).textContent=Math.floor(v)}e+=can(i,1)+','+can(i,2)+';'}if(e!==enS){enS=e;fightUi()}}
 $('spells').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)tapSpell(+b.dataset.s,+b.dataset.k)});
-$('shop').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i)doBuy(+b.dataset.i);else if(b.dataset.b)doBuild(b.dataset.b)};
-function doBuy(i){if(phase!=='prep'||P().offer)return;const p=P(),r=buy(p,i);if(!r)return;
- if(r==='gold')return note(tr('nGold'));if(r==='full')return note(tr('nFull'));
- sel=null;r.u.pop=T;if(r.up){msg=tr('starUp',uN(r.u.type));tune([520,660,880]);if(r.u.f){const q=pc(r.u.r,r.u.c);FXV.burst(q.x,vy(q.y),['#ffc83d','#fff'],24,70)}}else{msg=`${uN(r.u.type)}. ${uD(r.u.type)}`;beep(440,.08,'square',.05,660)}changed()}
-function doBuild(t){if(phase!=='prep'||P().offer)return;const p=P(),r=build(p,t);
- if(!r.b)return note(tr({gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom'}[r],bcap(p)));
- msg=`${uN(t)}. ${uD(t)}`;r.b.pop=T;sel=null;beep(220,.12,'square',.06,330);changed()}
+$('shop').onclick=e=>{if(skipClick&&e.detail){skipClick=0;return}const b=e.target.closest('button');if(!b)return;if(b.dataset.i)doBuy(+b.dataset.i);else if(b.dataset.b)doBuild(b.dataset.b)};
+const drop=(u,at)=>{u.fall=T;u.fh=at?12:u.f===false?24:70};
+function doBuy(i,at){if(phase!=='prep'||P().offer)return;const p=P(),r=buy(p,i,at);if(!r)return;
+ if(typeof r==='string')return note(tr({gold:'nGold',full:'nFull',cap:'nCap',lost:'nLost',busy:'nBusy'}[r],cap(p)));
+ sel=null;if(r.up)r.u.pop=T;else drop(r.u,at);if(r.up){msg=tr('starUp',uN(r.u.type));tune([520,660,880]);if(r.u.f){const q=pc(r.u.r,r.u.c);FXV.burst(q.x,vy(q.y),['#ffc83d','#fff'],24,70)}}else{msg=r.u.f||at?`${uN(r.u.type)}. ${uD(r.u.type)}`:tr('toBench',uN(r.u.type));beep(440,.08,'square',.05,660)}changed()}
+function doBuild(t,at){if(phase!=='prep'||P().offer)return;const p=P(),r=build(p,t,at);
+ if(!r.b)return note(tr({gold:'nGold',cap:'nBcap',one:'nOne',room:'nRoom',lost:'nLost',field:'nBOnly',taken:'nTaken'}[r],bcap(p)));
+ msg=`${uN(t)}. ${uD(t)}`;drop(r.b,at);sel=null;beep(220,.12,'square',.06,330);changed()}
 function doRoll(){const p=P();if(phase!=='prep'||p.offer||tab!=='u'||!reroll(p))return;beep(360,.07);save();ui()}
 $('roll').onclick=doRoll;$('go').onclick=ready;$('tab').onclick=()=>{tab=tab==='u'?'b':'u';sel=null;if(tab==='b')msg=tr('bldTip');ui();$('shop').scrollLeft=0};
 const SPEEDS=[1,1.5,2,3];$('spd').onclick=()=>{SET.speed=SPEEDS[(SPEEDS.indexOf(SET.speed)+1)%4];saveSet();$('spd').textContent=tr('speed',SET.speed)};
@@ -165,7 +216,7 @@ $('start').onclick=()=>{if(smode==='duo'){go('game');newMatch('duo',heroSel.slic
 $('setBack').onclick=()=>{Net.leaveQ();go('menu')};Net.leaveQ=()=>{if(Net.want)Net.leave()};
 $('mBot').onclick=()=>openSetup('bot');$('mDuo').onclick=()=>openSetup('duo');$('mNet').onclick=()=>openSetup('net');$('mPlay').onclick=()=>{openSetup('rank');if(base()&&!store.get('net',null))Net.random()};$('mUnits').onclick=()=>go('codex');$('mGem').onclick=$('mHeroes').onclick=()=>openHeroes(2,'menu');$('mRank').onclick=()=>go('rank');$('mAcc').onclick=()=>go('acc');$('mSet').onclick=()=>go('opts');$('mLang').onclick=()=>setLang(lang==='en'?'ru':'en');
 /* сохранение могло остаться от прошлой версии: добавляем то, чего в нём ещё не было */
-function restore(g){g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds])delete u.pop;return q});return g}
+function restore(g){g.pool=(g.pool||[]).filter(t=>U[t]);if(!g.pool.length)g.pool=poolOf(g.seed|0);g.p=g.p.map(p=>{const q={...newP('guard',''),...p};if(!HERO[q.hero])q.hero='guard';if(!Array.isArray(q.lv)||q.lv.length!==STATS.length)q.lv=LV0();for(const u of[...q.units,...q.blds]){delete u.pop;delete u.fall}return q});return g}
 $('mCont').onclick=()=>{const s=store.get('save',null);if(!s)return go('menu');try{go('game');G=restore(s);me=0;uid=1+Math.max(0,...G.p.flatMap(p=>[...p.units,...p.blds].map(u=>u.id)));openPrep()}catch(e){store.set('save',null);go('menu');toastMenu(tr('saveOld'))}};
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>go(b.dataset.to));
 document.addEventListener('click',e=>{if(e.target.closest('button')&&!$('game').classList.contains('on'))sfx('tap')});

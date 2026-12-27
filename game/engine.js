@@ -77,21 +77,31 @@ function place(p,u){
  if(field(p).length<cap(p)){const q=freeCell(p,u.type);if(q){Object.assign(u,{f:true},q);return true}}
  for(let c=0;c<BENCH;c++)if(!atB(p,c)){Object.assign(u,{f:false,r:0,c});return true}
  return false}
+/* поставить новичка в выбранную клетку q; кто там стоял, отходит в сторону. Возвращает причину отказа или null */
+function placeAt(p,u,q){
+ const o=q.f?atF(p,q.r,q.c):atB(p,q.c),seat=()=>{for(let c=0;c<BENCH;c++)if(!atB(p,c))return c;return-1};
+ if(!q.f){const c=o?seat():q.c;if(c<0)return'full';Object.assign(u,{f:false,r:0,c});return null}
+ if(!ownCell(p,q.r,q.c))return'lost';if(o&&BL[o.type])return'busy';
+ if(o){const n=field(p).length<cap(p)&&freeCell(p,o.type),c=seat();if(n)Object.assign(o,n);else if(c>=0)Object.assign(o,{f:false,r:0,c});else return'full'}
+ else if(field(p).length>=cap(p))return'cap';
+ Object.assign(u,{f:true,r:q.r,c:q.c});return null}
 function merge(p){let up=null;for(;;){let hit=null;for(const t of TYPES)for(const s of[1,2]){const g=p.units.filter(u=>u.type===t&&u.star===s);if(g.length>=3){hit=g;break}}
  if(!hit)return up;hit.sort((a,b)=>(b.f?1:0)-(a.f?1:0));const k=hit[0];p.units=p.units.filter(u=>u!==hit[1]&&u!==hit[2]);k.star++;up=k}}
 const ucost=(p,t)=>Math.max(1,U[t].cost-(p.disc>0?1:0));
-function buy(p,i){
+function buy(p,i,at){
  const t=p.shop[i];if(!t)return null;const c=ucost(p,t);if(p.gold<c)return'gold';
  const u={id:uid++,type:t,star:1,f:false,r:0,c:-1,paid:c};
- if(!place(p,u)&&p.units.filter(v=>v.type===t&&v.star===1).length<2)return'full';
+ const third=p.units.filter(v=>v.type===t&&v.star===1).length>=2;
+ if(at&&!third){const e=placeAt(p,u,at);if(e)return e}else if(!place(p,u)&&!third)return'full';
  p.units.push(u);p.gold-=c;if(p.disc>0)p.disc--;p.shop[i]=null;const up=merge(p);return{u:up||u,up}}
 const price=u=>u.star===1?(u.paid||U[u.type].cost):U[u.type].cost*(u.star===2?3:9)-u.star+1;
 function sell(p,u){p.gold+=price(u);p.units=p.units.filter(v=>v!==u)}
 const BROW={wall:[0,1,2],tower:[1,2,0],trap:[0,1,2],decoy:[0,1,2],dome:[1,2,0],fire:[1,2,0],totem:[0,1,2],catapult:[2,1,0],barracks:[2,1,0]};
 const BCOL={wall:[2,3,1,4,0,5],tower:[1,4,2,3,0,5],trap:[1,4,2,3,0,5],decoy:[1,4,0,5,2,3],dome:[2,3,1,4,0,5],fire:[2,3,1,4,0,5],totem:[1,4,2,3,0,5],catapult:[0,5,1,4,2,3],barracks:[5,0,4,1,3,2]};
-function build(p,t){
+function build(p,t,at){
  if(p.gold<BL[t].cost)return'gold';if(p.blds.length>=bcap(p))return'cap';if(t==='barracks'&&p.blds.some(b=>b.type===t))return'one';
- const q=cellBy(p,BROW[t],BCOL[t]);if(!q)return'room';
+ if(at){if(!at.f||at.r<0)return'field';if(!ownCell(p,at.r,at.c))return'lost';if(atF(p,at.r,at.c))return'taken'}
+ const q=at||cellBy(p,BROW[t],BCOL[t]);if(!q)return'room';
  const b={id:uid++,type:t,hp:1,r:q.r,c:q.c,nw:G.round};if(t==='decoy')b.as=pick(G.pool);
  p.blds.push(b);p.gold-=BL[t].cost;if(t==='barracks')p.disc=2;return{b}}
 const fixCost=b=>b.hp>=.995?0:Math.max(1,Math.ceil(BL[b.type].cost*(1-b.hp)*.5));
@@ -163,6 +173,14 @@ function formations(a){
   lines:(f,n)=>{const o=[];for(let r=0;r<3;r++){let run=[];for(let c=0;c<=COLS;c++){const v=c<COLS&&u.find(w=>w.r===r&&w.c===c);if(v&&f(v))run.push(v);else{if(run.length>=n)o.push(...run);run=[]}}}return o}};
  const out=[];for(const k of FORMS){const on=[...new Set(FORM[k].f(x))];if(on.length)out.push({k,on:on.map(v=>v.src||v)})}return out}
 const ORDERS=['charge','hold','siege','hunt'];
+
+/* характеристики для подсказки: те же множители, что и в ent и makeBattle. p нет: чужой боец, его бонусы неизвестны */
+function statOf(p,type,star=1,fs=[]){
+ const bld=!U[type],d=U[type]||BL[type],n=k=>p?has(p,k):0,h=p&&p.hero,cm=1+(p?lvOf(h,p.lv).command:0),m=bld?bmul(G.round):mult(star),f=k=>fs.reduce((a,x)=>a*(FORM[x].m[k]||1),1);
+ const o={m,hp:d.hp*m*(bld?1+.2*n('bcap')+(h==='engineer'?.2:0):(1+.15*n('hp'))*cm)*f('hp'),atk:(d.atk||0)*m*(bld?(h==='gunner'?1.25:1):(1+.12*n('atk'))*cm)*f('atk'),rate:f('as')*(!bld&&h==='bard'?1.08:1)/(d.cd||1),rng:(d.rng||0)+fs.reduce((a,x)=>a+(FORM[x].m.rng||0),0),spd:(d.spd||0)*f('spd')*(h==='beast'?1.2:1)};
+ if(p&&!bld&&p.order==='charge'){o.atk*=1.09;o.spd*=1.15}
+ if(type==='bomber')o.blast=250*m*f('pow');if(type==='healer')o.heal=26*m/2.5;if(type==='trap')o.blast=85*m*(1+n('spikes'));if(type==='dome')o.shield=65*m;if(type==='fire')o.regen=3;if(type==='catapult')o.atk*=1.5;
+ return o}
 
 /* ---------- Бой ---------- */
 const FXV={burst(){},say(){},ring(){},snd(){},bolt(){},shake(){},beam(){},act(){},hero(){}}; /* картинка подменяет эти функции */

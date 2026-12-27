@@ -67,16 +67,19 @@ function drawPrep(p,mc,ec){
  for(const u of[...L].sort((a,b)=>b.r-a.r)){if(u.type==='trap'&&!spy)continue;const q=cell(1,u.r,u.c);cx.globalAlpha=.7;drawU(u.type,ec,q.x,q.y,{ghost:1,star:u.star});cx.globalAlpha=1;if(spy&&u.fake)text(u.type==='trap'?'!':'?',q.x+6,q.y-8,'#ff8b74',10)}
  if(!L.length)text(tr('fog'),72,54,'#e9f6ff',9.5);
  if(phase==='hand')return;const cells=[];for(let r=-1;r<3;r++)for(let c=0;c<COLS;c++)if(ownCell(p,r,c))cells.push([r,c]);
- if(drag&&drag.mv||sel){cx.fillStyle='#ffe88a66';for(const[r,c]of cells)if(!atF(p,r,c)){const q=pc(r,c);cx.fillRect(q.x-10,q.y-16,CW-2,CH-2)}}
- if(drag&&drag.mv){const q=slot(drag.x,drag.y);if(q){cx.fillStyle='#ffc83daa';if(q.f){const z=pc(q.r,q.c);cx.fillRect(z.x-11,z.y-17,CW,CH)}else if(!drag.b)cx.fillRect(7+q.c*CW,BY+1,20,21)}}
+ if(drag&&drag.mv||sel){const nb=drag&&drag.mv?drag.b:sel&&BL[sel.type],pu=drag&&drag.buy?.5+.5*Math.sin(T*6):0;cx.fillStyle=`rgba(255,232,138,${.4+.22*pu})`;for(const[r,c]of cells)if(!atF(p,r,c)&&!(nb&&r<0)){const q=pc(r,c);cx.fillRect(q.x-10,q.y-16,CW-2,CH-2)}}
+ if(drag&&drag.mv){const q=slot(drag.x,drag.y);if(q){cx.fillStyle='#ffc83daa';if(q.f){const z=pc(q.r,q.c),o=atF(p,q.r,q.c),bad=!ownCell(p,q.r,q.c)||drag.b&&q.r<0||drag.buy&&o&&(drag.b||BL[o.type]);if(bad)cx.fillStyle='#e8492f99';cx.fillRect(z.x-11,z.y-17,CW,CH);const R=drag.u.type==='dome'?33:(U[drag.u.type]||BL[drag.u.type]).rng;if(!bad&&R>30){cx.strokeStyle='#d9992a';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.arc(z.x,z.y-6,R,0,7);cx.stroke();cx.setLineDash([])}}else if(!drag.b)cx.fillRect(7+q.c*CW,BY+1,20,21)}}
  if(sel&&(['tower','dome','fire','totem'].includes(sel.type)||U[sel.type]&&sel.f&&U[sel.type].rng>30)){const q=pc(sel.r,sel.c);cx.strokeStyle='#d9992a';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.arc(q.x,q.y-6,sel.type==='dome'?33:(U[sel.type]||BL[sel.type]).rng,0,7);cx.stroke();cx.setLineDash([])}
  for(const u of glow){if(drag&&drag.mv&&drag.u===u)continue;const q=pc(u.r,u.c),k=.55+.25*Math.sin(T*4+u.c);cx.strokeStyle=`rgba(255,170,30,${k})`;cx.lineWidth=1.6;cx.strokeRect(q.x-9.6,q.y-15.6,19.2,18.2);cx.fillStyle=`rgba(255,214,90,${k*.35})`;cx.fillRect(q.x-9.6,q.y-15.6,19.2,18.2)}
  const all=[...p.units.filter(u=>u.f),...p.blds].sort((a,b)=>a.r-b.r);
+ if(tipU&&tipU!==sel&&(all.includes(tipU)||tipU.f===false)){const q=tipU.f===false?{x:bx(tipU.c),y:198}:pc(tipU.r,tipU.c);cx.strokeStyle='#fff';cx.lineWidth=1.4;cx.strokeRect(q.x-10,q.y-17,20,19)}
  for(const u of[...all,...bench(p)]){if(drag&&drag.mv&&drag.u===u)continue;const b=!!BL[u.type],q=b||u.f?pc(u.r,u.c):{x:bx(u.c),y:198};
   if(sel===u){cx.strokeStyle='#0b1f3a';cx.lineWidth=1.8;cx.strokeRect(q.x-10,q.y-17,20,19)}
-  const pop=u.pop?Math.max(0,1-(T-u.pop)*4):0;
-  if(b)drawB(u,mc,q.x,q.y,{z:pop*8});else drawU(u.type,mc,q.x,q.y,{star:u.star,z:pop*8,sq:still?0:Math.sin(T*3+u.id)*.02+pop*.15})}
- if(drag&&drag.mv)drag.b?drawB(drag.u,mc,drag.x,drag.y+8,{z:3}):drawU(drag.u.type,mc,drag.x,drag.y+8,{star:drag.u.star,z:3});
+  let pop=u.pop?Math.max(0,1-(T-u.pop)*4):0,z=pop*8;
+  /* покупка падает сверху и поднимает снег */
+  if(u.fall){const k=(T-u.fall)/.26;if(k<1&&!still){z=(1-k*k)*u.fh;pop=0}else{delete u.fall;u.pop=T;pop=1;z=0;FX.push({ring:13,x:q.x,y:q.y-1,c:'#fff',t:0,l:.32});for(let i=0,n=Math.ceil((b?22:14)*[.4,1,1.7][SET.parts]);i<n;i++){const s=i%2?1:-1;FX.push({x:q.x+s*rnd(8),y:q.y+rnd(2),vx:s*(14+rnd(42)),vy:-8-rnd(26),c:pick(['#fff','#dff3ff','#9cc6e2']),t:0,l:.25+rnd(.3)})}beep(b?95:130,.12,'square',.07,45);buzz(15);if(b)shake=.12}if(z>3){cx.fillStyle='#0b2a4a44';cx.beginPath();cx.ellipse(q.x,q.y,8*k+2,2.6*k+1,0,0,7);cx.fill()}}
+  if(b)drawB(u,mc,q.x,q.y,{z,sq:pop*.18});else drawU(u.type,mc,q.x,q.y,{star:u.star,z,sq:still?0:Math.sin(T*3+u.id)*.02+pop*.2})}
+ if(drag&&drag.mv&&!drag.out)drag.b?drawB(drag.u,mc,drag.x,drag.y+8,{z:3}):drawU(drag.u.type,mc,drag.x,drag.y+8,{star:drag.u.star,z:3});
  if(phase==='wait'){cx.fillStyle='#0b2a4a99';cx.fillRect(0,OY,LW,84);text(tr('waiting'),72,OY+36,'#e9f6ff',11)}}
 function drawFight(p,mc){
  if(G.mode!=='duo')for(const u of bench(p))drawU(u.type,mc,bx(u.c),198,{star:u.star});if(!B)return;
