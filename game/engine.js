@@ -282,7 +282,7 @@ function act(s,k,x,y){
  switch(h){
  case'guard':if(u1)for(const u of weak(me).slice(0,kN(3))){u.sh+=48*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}else{for(const u of me){u.sh+=36*p;FXV.ring(u.x,u.y,11,'#8fd8ff')}B.citgod[s]=6*w1}break;
  case'witch':if(u1)boom(x,y,17*rk,60*p,s,1.3);else for(let i=0;i<kN(5);i++)B.jobs.push({t:B.t+i*1.4/kN(5),k:'meteor',s,x:x+(rr()-.5)*30*rk*rk,y:y+(rr()-.5)*26*rk*rk,d:56*p});break;
- case'chief':B.rally[s]=(u1?5:9)*w1;if(!u1)B.rage[s]=9*w1;for(const u of me)u.sh+=(u1?17:28)*p;for(const u of me)FXV.burst(u.x,u.y,['#ff5a3a','#ffc83d'],6);break;
+ case'chief':B.rally[s]=(u1?5:7)*w1;if(!u1)B.rage[s]=7*w1;for(const u of me)u.sh+=(u1?17:18)*p;for(const u of me)FXV.burst(u.x,u.y,['#ff5a3a','#ffc83d'],6);break;
  case'engineer':if(u1)for(let i=0,n=kN(1);i<n;i++)summon('tower',s,x+(i-(n-1)/2)*18,y,smul(B.round)*1.35,{temp:1,life:15});else{for(const b of blds(s)){b.hp=b.max;FXV.burst(b.x,b.y,['#8cf07a','#ffc83d'],8)}B.over[s]=9*w1;for(let i=0;i<kN(2);i++)summon('tower',s,mid(kN(2),i),C0+f*23,smul(B.round)*1.9,{temp:1})}break;
  case'illusion':for(const u of top(me.filter(q=>!q.ill)).slice(0,kN(u1?1:3))){const c=summon(u.type,s,u.x+(u.x>CX?-11:11),u.y-f*5,u.m,{star:u.star,ill:1,life:9});c.hp=c.max*=.45*w1;c.atk*=.65}break;
  case'necro':for(const u of B.fell[s].splice(-kN(u1?1:5))){const c=summon(u.type,s,u.x,u.y,u.m,{star:u.star,up:1});c.hp=c.max*Math.min(1,(u1?.45:.6)*w1)}break;
