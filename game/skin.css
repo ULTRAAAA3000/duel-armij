@@ -190,3 +190,4 @@ input[type=range]{appearance:none;-webkit-appearance:none;background:none}input[
 .sl img{height:33px}.sq.big .sl img{height:42px}.sq.big .sl.hh img{height:auto}.rv .qq{font-size:52px;line-height:74px}.seg.pts{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))!important}#info .pinb+p{font-size:12.5px;line-height:1.25}#info .pinb+p b{font-size:14px}
 @media (max-width:759px){.sl img{height:28px}.sq.big .sl img{height:36px}.pinb button{width:42px}}
 .seg.modes button{font-size:13.5px;padding-left:2px;padding-right:2px}
+@media (max-width:759px){#shop .sold{font-size:11px;padding:4px 1px}}
