@@ -141,7 +141,8 @@ export class Room extends DurableObject{
    this.to(i,{t:'sync',f});return}
   if(m.t==='res'){if(Array.isArray(m.hp)){const hp=m.hp.slice(0,2).map(Number);(s.res??={})[i]=[m.r,...hp];const o=s.res[1-i];if(o&&o[0]===m.r&&(o[1]!==hp[0]||o[2]!==hp[1]))s.bad=true;if(i===0)s.hp=hp;return this.save()}return}
   if(m.t==='end'){if(![0,1,2].includes(m.w)||s.done)return;s.end[i]=m.w;if(s.end[1-i]!==null){if(s.end[0]!==s.end[1])s.bad=true;return this.finish(m.w)}await this.save();return this.ctx.storage.setAlarm(Date.now()+15000)}
-  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>(s.ranked?170000:55000)){this.to(i,{t:'left'});if(!s.ranked){s.gone=1-i;await this.finish(i);return this.to(1-i,{t:'err',c:'claim'})}await this.finish(i);this.to(1-i,{t:'err',c:'slow'});return this.wipe()}return}
+  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>(s.ranked?170000:55000)){this.to(i,{t:'left'});/* сначала говорим проигравшему, что матч окончен: после итогов его связь закрыта, и он остался бы сидеть в бою */
+   if(!s.ranked){s.gone=1-i;this.to(1-i,{t:'err',c:'claim'});return this.finish(i)}this.to(1-i,{t:'err',c:'slow'});await this.finish(i);return this.wipe()}return}
   if(m.t==='leave'){if(s.tok.length===2&&!s.done){this.to(1-i,{t:'left'});await this.finish(1-i)}return this.wipe()}}
  webSocketClose(w){const a=w.deserializeAttachment();try{w.close()}catch(e){}if(a&&this.s&&!this.s.started){if(!this.rs&&!this.socks(a.i).filter(o=>o!==w).length){if(a.i===1)this.s.ready=false;this.lobby()}return}if(a&&this.s&&!this.socks(a.i).filter(o=>o!==w).length)this.to(1-a.i,{t:'peer',on:false})}
  webSocketError(w){this.webSocketClose(w)}}
