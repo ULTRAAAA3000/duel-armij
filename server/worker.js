@@ -1,36 +1,99 @@
-// Сервер «Antarctic»: раздаёт страницу и соединяет двух игроков в комнате.
+// Сервер «Antarctic»: раздаёт игру, соединяет соперников, хранит аккаунты и рейтинг.
 import {DurableObject} from 'cloudflare:workers';
-const json=o=>JSON.stringify(o);
-export default{async fetch(req,env){const u=new URL(req.url),m=u.pathname.match(/^\/ws\/room\/([A-Z0-9]{4,12})$/);
- if(m||u.pathname==='/ws/queue'){if(req.headers.get('Upgrade')!=='websocket')return new Response('websocket only',{status:426});
-  return m?env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(req):env.QUEUE.get(env.QUEUE.idFromName('all')).fetch(req)}
+const json=o=>JSON.stringify(o),V=3,DAY=864e5;
+const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'content-type,authorization','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'86400'};
+const reply=(o,status=200)=>new Response(json(o),{status,headers:{...CORS,'content-type':'application/json','cache-control':'no-store'}});
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),enc=s=>new TextEncoder().encode(s),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc(s))),rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
+const rank=env=>env.RANK.get(env.RANK.idFromName('all'));
+export default{async fetch(req,env){const u=new URL(req.url),m=u.pathname.match(/^\/ws\/room\/([A-Z0-9]{4,12})$/),ws=req.headers.get('Upgrade')==='websocket';
+ if(u.pathname.startsWith('/ws/')){if(!ws)return new Response('websocket only',{status:426});
+  if(m)return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(req);if(u.pathname==='/ws/queue')return env.QUEUE.get(env.QUEUE.idFromName('all')).fetch(req);if(u.pathname==='/ws/rank')return rank(env).fetch(req);return new Response('not found',{status:404})}
+ if(u.pathname.startsWith('/api/')){if(req.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});if(req.method!=='POST')return reply({err:'bad'},405);
+  let b;try{const t=await req.text();if(t.length>2000)throw 0;b=JSON.parse(t||'{}')}catch(e){return reply({err:'bad'},400)}if(!b||typeof b!=='object')return reply({err:'bad'},400);
+  const tok=(req.headers.get('authorization')||'').replace(/^Bearer /,'').slice(0,80),r=await rank(env).api(u.pathname.slice(5),b,tok,req.headers.get('cf-connecting-ip')||'local');return reply(r,r.err?400:200)}
  return env.ASSETS.fetch(req)}};
 
-export class Queue extends DurableObject{
- async fetch(){const[c,s]=Object.values(new WebSocketPair()),wait=this.ctx.getWebSockets().filter(w=>w.readyState===1);this.ctx.acceptWebSocket(s);
-  if(wait.length){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789',code=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>a[x%a.length]).join('');for(const w of[wait[0],s]){w.send(json({t:'room',code}));w.close(1000)}}
-  return new Response(null,{status:101,webSocket:c})}
- webSocketMessage(){} webSocketClose(w){try{w.close()}catch(e){}}}
+/* ---------- Аккаунты, кубки, таблица ---------- */
+const BOT={easy:[3,0],norm:[8,-3],hard:[16,-6]},BOTCAP=100,PAIRCAP=5;
+export class Rank extends DurableObject{
+ constructor(ctx,env){super(ctx,env);this.sql=ctx.storage.sql;this.sql.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT NOT NULL,lkey TEXT NOT NULL UNIQUE,salt TEXT NOT NULL,hash TEXT NOT NULL,cups INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,losses INTEGER NOT NULL DEFAULT 0,day INTEGER NOT NULL DEFAULT 0,botcups INTEGER NOT NULL DEFAULT 0,made INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS byCups ON users(cups DESC);
+  CREATE TABLE IF NOT EXISTS sess(tok TEXT PRIMARY KEY,uid INTEGER NOT NULL,at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS ticket(uid INTEGER PRIMARY KEY,id TEXT NOT NULL,diff TEXT NOT NULL,at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY,n INTEGER NOT NULL,till INTEGER NOT NULL);`)}
+ one(q,...a){return this.sql.exec(q,...a).toArray()[0]||null}
+ /* не больше max раз за отрезок времени */
+ limit(k,max,ms){const t=Date.now(),r=this.one('SELECT n,till FROM tries WHERE k=?',k);if(!r||r.till<t){if(Math.random()<.02)this.sql.exec('DELETE FROM tries WHERE till<?',t);this.sql.exec('INSERT OR REPLACE INTO tries VALUES(?,1,?)',k,t+ms);return true}if(r.n>=max)return false;this.sql.exec('UPDATE tries SET n=n+1 WHERE k=?',k);return true}
+ async hash(p,salt){const k=await crypto.subtle.importKey('raw',enc(p),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc(salt),iterations:100000},k,256))}
+ async session(uid){const t=rand(24);this.sql.exec('INSERT INTO sess VALUES(?,?,?)',await sha(t),uid,Date.now());this.sql.exec('DELETE FROM sess WHERE at<?',Date.now()-180*DAY);return t}
+ async user(tok){if(!tok)return null;const h=await sha(tok);return this.one('SELECT u.* FROM sess s JOIN users u ON u.id=s.uid WHERE s.tok=?',h)}
+ async who(tok){const u=await this.user(String(tok||''));return u?{uid:u.id,name:u.name,cups:u.cups}:null}
+ view(u){const place=this.one('SELECT COUNT(*) c FROM users WHERE cups>?',u.cups).c+1,today=Math.floor(Date.now()/DAY);return{name:u.name,cups:u.cups,wins:u.wins,losses:u.losses,place,left:BOTCAP-(u.day===today?u.botcups:0)}}
+ top(){return this.sql.exec('SELECT name,cups,wins,losses FROM users WHERE cups>0 ORDER BY cups DESC,wins DESC,id LIMIT 50').toArray().map(u=>[u.name,u.cups,u.wins,u.losses])}
+ tell(){if(this.soon)return;this.soon=true;setTimeout(()=>{this.soon=false;const m=json({t:'top',top:this.top()});for(const w of this.ctx.getWebSockets())try{w.send(m)}catch(e){}},700)}
+ change(id,d,won){this.sql.exec('UPDATE users SET cups=MAX(0,cups+?),wins=wins+?,losses=losses+? WHERE id=?',d,won===1?1:0,won===0?1:0,id);this.tell();return this.one('SELECT * FROM users WHERE id=?',id)}
+ async api(path,b,tok,ip){const L=String(b.login||'').trim(),P=String(b.pass||''),key=L.toLowerCase();
+  if(path==='register'){if(!/^[\p{L}\p{N}_]{3,16}$/u.test(L)||/^guest\d*$/i.test(L))return{err:'login'};if(P.length<8||P.length>100)return{err:'pass'};if(!this.limit('r'+ip,8,DAY/24))return{err:'many'};
+   if(this.one('SELECT id FROM users WHERE lkey=?',key))return{err:'taken'};const salt=rand(16),h=await this.hash(P,salt);if(this.one('SELECT id FROM users WHERE lkey=?',key))return{err:'taken'};
+   this.sql.exec('INSERT INTO users(name,lkey,salt,hash,made) VALUES(?,?,?,?,?)',L,key,salt,h,Date.now());const u=this.one('SELECT * FROM users WHERE lkey=?',key);return{tok:await this.session(u.id),me:this.view(u)}}
+  if(path==='login'){if(!this.limit('i'+ip,30,6e5)||!this.limit('l'+key.slice(0,32)+ip,8,6e5))return{err:'many'};const u=this.one('SELECT * FROM users WHERE lkey=?',key),h=await this.hash(P.slice(0,100),u?u.salt:'none');if(!u||h!==u.hash)return{err:'wrong'};
+   this.sql.exec('DELETE FROM tries WHERE k=?','l'+key.slice(0,32)+ip);return{tok:await this.session(u.id),me:this.view(u)}}
+  const u=await this.user(tok);if(!u)return{err:'session'};
+  if(path==='me')return{me:this.view(u)};
+  if(path==='logout'){this.sql.exec('DELETE FROM sess WHERE tok=?',await sha(tok));return{ok:1}}
+  if(path==='bot/start'){if(!BOT[b.diff])return{err:'bad'};const old=this.one('SELECT * FROM ticket WHERE uid=?',u.id);let n=u;if(old&&BOT[old.diff][1]<0)n=this.change(u.id,BOT[old.diff][1],0); /* брошенный матч считается поражением */
+   const id=rand(8);this.sql.exec('INSERT OR REPLACE INTO ticket VALUES(?,?,?,?)',u.id,id,b.diff,Date.now());return{id,me:this.view(n)}}
+  if(path==='bot/end'){const t=this.one('SELECT * FROM ticket WHERE uid=?',u.id);if(!t||t.id!==b.id)return{d:0,me:this.view(u)};this.sql.exec('DELETE FROM ticket WHERE uid=?',u.id);
+   const win=b.w===1,draw=b.w===2,today=Math.floor(Date.now()/DAY),got=u.day===today?u.botcups:0;let d=draw?0:BOT[t.diff][win?0:1];if(win&&Date.now()-t.at<45000)d=0;if(d>0){d=Math.min(d,Math.max(0,BOTCAP-got));this.sql.exec('UPDATE users SET day=?,botcups=? WHERE id=?',today,got+d,u.id)}
+   const n=this.change(u.id,d,draw?2:win?1:0);return{d:n.cups-u.cups,me:this.view(n)}}
+  return{err:'bad'}}
+ /* итог сетевого матча: w=0 или 1 победитель, 2 ничья */
+ async result(a,b,w){const A=this.one('SELECT * FROM users WHERE id=?',a),B=this.one('SELECT * FROM users WHERE id=?',b);if(!A||!B||a===b)return null;if(!this.limit('p'+Math.min(a,b)+'-'+Math.max(a,b),PAIRCAP,DAY))return[{d:0,why:'pair',me:this.view(A)},{d:0,why:'pair',me:this.view(B)}];
+  const W=w===0?A:B,L=w===0?B:A,q=w===2?0:Math.max(10,Math.min(36,Math.round(44/(1+Math.pow(10,(W.cups-L.cups)/500)))));
+  const n=[A,B].map((u,i)=>this.change(u.id,w===2?0:w===i?q:-Math.round(q*.8),w===2?2:w===i?1:0));return[A,B].map((u,i)=>({d:n[i].cups-u.cups,me:this.view(n[i])}))}
+ async fetch(){const[c,s]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(s);s.send(json({t:'top',top:this.top()}));return new Response(null,{status:101,webSocket:c})}
+ webSocketMessage(){} webSocketClose(w){try{w.close()}catch(e){}} webSocketError(w){this.webSocketClose(w)}}
 
+/* ---------- Подбор: близкие кубки, со временем круг шире ---------- */
+export class Queue extends DurableObject{
+ async fetch(){const[c,s]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(s);return new Response(null,{status:101,webSocket:c})}
+ async webSocketMessage(w,raw){if(typeof raw!=='string'||raw.length>500||w.deserializeAttachment())return;let m;try{m=JSON.parse(raw)}catch(e){return}if(!m||m.t!=='q')return;
+  if(m.v!==V){w.send(json({t:'err',c:'old'}));return w.close(1000)}const u=m.acc?await rank(this.env).who(m.acc):null;w.serializeAttachment({uid:u?u.uid:null,cups:u?u.cups:0,at:Date.now()});await this.pair()}
+ async pair(){const t=Date.now(),l=this.ctx.getWebSockets().filter(w=>w.readyState===1).map(w=>({w,a:w.deserializeAttachment()})).filter(q=>q.a).sort((x,y)=>x.a.at-y.a.at);
+  while(l.length>1){const x=l.shift(),wide=80+30*(t-x.a.at)/1000,y=l.filter(q=>!(q.a.uid!==null&&q.a.uid===x.a.uid)&&(t-x.a.at>15000||Math.abs(q.a.cups-x.a.cups)<=wide)).sort((p,q)=>Math.abs(p.a.cups-x.a.cups)-Math.abs(q.a.cups-x.a.cups))[0];if(!y)continue;l.splice(l.indexOf(y),1);
+   const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789',code=[...crypto.getRandomValues(new Uint8Array(8))].map(q=>a[q%a.length]).join('');await this.env.ROOM.get(this.env.ROOM.idFromName(code)).reserve([x.a.uid,y.a.uid]);
+   for(const q of[x,y]){q.w.serializeAttachment(null);try{q.w.send(json({t:'room',code}));q.w.close(1000)}catch(e){}}}
+  if(this.ctx.getWebSockets().some(w=>w.readyState===1&&w.deserializeAttachment()))await this.ctx.storage.setAlarm(Date.now()+2000)}
+ alarm(){return this.pair()}
+ webSocketClose(w){w.serializeAttachment(null);try{w.close()}catch(e){}} webSocketError(w){this.webSocketClose(w)}}
+
+/* ---------- Комната на двоих ---------- */
 export class Room extends DurableObject{
- constructor(ctx,env){super(ctx,env);ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('s')||null})}
+ constructor(ctx,env){super(ctx,env);ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('s')||null;this.rs=await ctx.storage.get('rs')||null})}
  save(){return this.ctx.storage.put('s',this.s)}
+ async reserve(uids){this.rs={uids,at:Date.now()};await this.ctx.storage.put('rs',this.rs);await this.ctx.storage.setAlarm(Date.now()+36e5)}
  async fetch(){const[c,s]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(s);return new Response(null,{status:101,webSocket:c})}
  socks(i){return this.ctx.getWebSockets().filter(w=>{const a=w.deserializeAttachment();return a&&a.i===i&&w.readyState===1})}
  to(i,o){for(const w of this.socks(i))try{w.send(json(o))}catch(e){}}
- async wipe(){this.s=null;await this.ctx.storage.deleteAll()}
- async alarm(){if(!this.s)return;const left=this.s.at+36e5-Date.now();if(left>0)await this.ctx.storage.setAlarm(Date.now()+left+1000);else await this.wipe()}
+ async wipe(){this.s=null;this.rs=null;await this.ctx.storage.deleteAll()}
+ async alarm(){const s=this.s;if(!s){if(this.rs)await this.wipe();return}
+  if(s.end&&!s.done){const i=s.end.findIndex(v=>v!==null);if(i>=0&&!this.socks(1-i).length)await this.finish(s.end[i])}
+  const left=s.at+36e5-Date.now();if(left>0)await this.ctx.storage.setAlarm(Date.now()+left+1000);else await this.wipe()}
+ /* матч окончен: кубки меняются, только если подбор случайный и оба вошли в аккаунт */
+ async finish(w){const s=this.s;if(!s||s.done)return;s.done=true;await this.save();const u=s.who||[];let r=null,why=null;if(!s.ranked)why='friend';else if(u[0]==null||u[1]==null)why='guest';else if(s.bad)why='bad';else r=await rank(this.env).result(u[0],u[1],w);for(const i of[0,1])this.to(i,{t:'cups',...(r?r[i]:{d:0,why})})}
  async webSocketMessage(w,raw){
   if(typeof raw!=='string'||raw.length>20000)return w.close(1009);let m;try{m=JSON.parse(raw)}catch(e){return}if(!m||typeof m!=='object')return;
-  const err=t=>{w.send(json({t:'err',m:t}));w.close(1000)};
+  const err=c=>{w.send(json({t:'err',c,m:'Обнови игру: вышла новая версия.'}));w.close(1000)};
   if(m.t==='hello'){
-   const tok=String(m.tok||'').slice(0,64),hero=String(m.hero||'').slice(0,20);if(tok.length<8)return err('Ошибка входа.');
-   if(m.how==='back'){const i=this.s?this.s.tok.indexOf(tok):-1;if(i<0)return err('Этот матч уже закончился.');for(const o of this.socks(i))o.close(1000);w.serializeAttachment({i});
+   if(m.v!==V)return err('old');const tok=String(m.tok||'').slice(0,64),hero=String(m.hero||'').slice(0,20);if(tok.length<8)return err('bad');
+   if(m.how==='back'){const i=this.s?this.s.tok.indexOf(tok):-1;if(i<0)return err('gone');for(const o of this.socks(i))o.close(1000);w.serializeAttachment({i});
     w.send(json({t:'sync',f:this.s.f||null}));this.to(1-i,{t:'peer',on:true});if(!this.socks(1-i).length)w.send(json({t:'peer',on:false}));return}
-   if(this.s&&(this.s.tok.length===2||!this.socks(0).length)){if(Date.now()-this.s.at>36e5||this.s.tok.length<2)await this.wipe();else return err('Эта комната уже занята.')}
-   if(!this.s){if(m.how==='join')return err('Комнаты с таким кодом нет. Проверь код.');this.s={tok:[tok],heroes:[hero],at:Date.now(),army:[null,null],hp:null,f:null};w.serializeAttachment({i:0});await this.save();await this.ctx.storage.setAlarm(Date.now()+36e5);return}
-   if(m.how==='new')return err('Код занят, создай комнату ещё раз.');
-   this.s.tok.push(tok);this.s.heroes.push(hero);this.s.at=Date.now();w.serializeAttachment({i:1});await this.save();for(const i of[0,1])this.to(i,{t:'start',s:i,heroes:this.s.heroes});return}
+   const u=m.acc?await rank(this.env).who(m.acc):null,uid=u?u.uid:null,name=u?u.name:(/^Guest\d{1,6}$/.test(m.name)?m.name:'Guest'),cups=u?u.cups:null;
+   if(this.s&&(this.s.tok.length===2||!this.socks(0).length)){if(Date.now()-this.s.at>36e5||this.s.tok.length<2){const rs=this.rs;await this.wipe();this.rs=rs}else return err('busy')}
+   if(!this.s){if(m.how==='join')return err('none');this.s={tok:[tok],heroes:[hero],names:[name],cups:[cups],who:[uid],at:Date.now(),seed:crypto.getRandomValues(new Int32Array(1))[0],army:[null,null],hp:null,f:null,end:[null,null]};w.serializeAttachment({i:0});await this.save();await this.ctx.storage.setAlarm(Date.now()+36e5);return}
+   if(m.how==='new')return err('taken');const s=this.s;
+   s.tok.push(tok);s.heroes.push(hero);s.names.push(name);s.cups.push(cups);s.who.push(uid);s.at=Date.now();s.ranked=!!this.rs&&(this.rs.uids[0]===s.who[0]&&this.rs.uids[1]===uid||this.rs.uids[1]===s.who[0]&&this.rs.uids[0]===uid);w.serializeAttachment({i:1});await this.save();
+   for(const i of[0,1])this.to(i,{t:'start',s:i,heroes:s.heroes,names:s.names,cups:s.cups,seed:s.seed,ranked:s.ranked});return}
   const a=w.deserializeAttachment(),s=this.s;if(!a||!s)return;const i=a.i,f=s.f;
   if(m.t==='army'){if(!Number.isInteger(m.r)||(f&&m.r<=f.r))return;s.army[i]={r:m.r,a:m.a,at:Date.now()};s.at=Date.now();
    const[x,y]=s.army;if(x&&y&&x.r===y.r){s.f={r:m.r,seed:crypto.getRandomValues(new Int32Array(1))[0],a:[x.a,y.a],hp:s.hp,inp:[[],[]],top:[2,2],free:[null,null]};s.army=[null,null];const g=s.f;for(const k of[0,1])this.to(k,{t:'fight',r:g.r,seed:g.seed,a:g.a,hp:g.hp})}
@@ -39,8 +102,9 @@ export class Room extends DurableObject{
    if(m.i){f.inp[i].push([m.n,m.i]);return this.save()}if(m.n%20===0)return this.save();return}
   if(m.t==='stall'){const k=m.s===1?1:0;if(!f||m.r!==f.r||f.free[k]!==null)return;if(m.n>f.top[k]){f.free[k]=f.top[k]+1;for(const q of[0,1])this.to(q,{t:'free',r:f.r,s:k,n:f.free[k]});return this.save()}
    return}
-  if(m.t==='res'){if(i===0&&Array.isArray(m.hp)){s.hp=m.hp.slice(0,2).map(Number);return this.save()}return}
-  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>85000){this.to(i,{t:'left'});this.to(1-i,{t:'err',m:'Ты слишком долго не отвечал, матч закончен.'});return this.wipe()}return}
-  if(m.t==='leave'){if(s.tok.length===2)this.to(1-i,{t:'left'});return this.wipe()}}
+  if(m.t==='res'){if(Array.isArray(m.hp)){const hp=m.hp.slice(0,2).map(Number);(s.res??={})[i]=[m.r,...hp];const o=s.res[1-i];if(o&&o[0]===m.r&&(o[1]!==hp[0]||o[2]!==hp[1]))s.bad=true;if(i===0)s.hp=hp;return this.save()}return}
+  if(m.t==='end'){if(![0,1,2].includes(m.w)||s.done)return;s.end[i]=m.w;if(s.end[1-i]!==null){if(s.end[0]!==s.end[1])s.bad=true;return this.finish(m.w)}await this.save();return this.ctx.storage.setAlarm(Date.now()+15000)}
+  if(m.t==='claim'){const me=s.army[i],he=s.army[1-i];if(me&&me.r===m.r&&!(he&&he.r===m.r)&&Date.now()-me.at>85000){this.to(i,{t:'left'});await this.finish(i);this.to(1-i,{t:'err',c:'slow'});return this.wipe()}return}
+  if(m.t==='leave'){if(s.tok.length===2&&!s.done){this.to(1-i,{t:'left'});await this.finish(1-i)}return this.wipe()}}
  webSocketClose(w){const a=w.deserializeAttachment();try{w.close()}catch(e){}if(a&&this.s&&!this.socks(a.i).filter(o=>o!==w).length)this.to(1-a.i,{t:'peer',on:false})}
  webSocketError(w){this.webSocketClose(w)}}

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Antarctic</title>
-<meta name="claude:search" content="Пиксельная стратегия про две крепости. Игрок строит башни, стены и ловушки, нанимает бойцов, ставит обманки и рушит чужую цитадель. Бойцы дерутся сами, у 18 героев свои умения. Против бота или вдвоём на одном устройстве. Pixel art auto battler, tower defense, похоже на автошахматы.">
+<meta name="claude:search" content="Snow strategy autobattler Antarctic. Build an ice fortress, hire fighters, set formations, give orders, capture enemy cells, command one of 24 voxel 3D heroes. Bots, two players on one device, online with cups. Пиксельная снежная стратегия: ледяная крепость, построения, приказы, 24 героя из кубиков, рейтинг.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <style>
 @@CSS@@
@@ -12,43 +12,57 @@
 <body>
 <div id="app">
  <section class="scr on" id="menu"><canvas id="scene"></canvas>
-  <div class="in"><h1>Antarctic</h1>
+  <div class="mtop"><button id="mAcc" class="chip"></button><div><button id="mLang" class="chip" aria-label="Language"></button><button id="mSet" class="chip" data-t="settings"></button></div></div>
+  <h1 id="logo" aria-label="Antarctic"></h1>
+  <div id="mHero" class="v3" role="button" tabindex="0"></div>
   <nav>
-   <button id="mCont" class="hot" hidden>Продолжить матч</button>
-   <button id="mBot" class="hot">Против ботов</button>
-   <button id="mDuo">Вдвоём на одном устройстве</button>
-   <button id="mNet">По сети</button>
-   <div class="two"><button id="mUnits">Справка</button><button id="mSnd">Звук: да</button></div>
-  </nav></div>
+   <button id="mCont" class="gold" data-t="resume" hidden></button>
+   <button id="mPlay" class="hot"><span data-t="play"></span><small data-t="playSub"></small></button>
+   <div class="three"><button id="mBot" data-t="bots"></button><button id="mDuo" data-t="duo"></button><button id="mNet" data-t="friend"></button></div>
+   <div class="three"><button id="mHeroes" data-t="heroes"></button><button id="mRank" data-t="rating"></button><button id="mUnits" data-t="guide"></button></div>
+  </nav>
  </section>
  <section class="scr page" id="setup">
-  <div class="top"><button id="setBack">Назад</button><h2 id="setT"></h2></div>
-  <div id="heroBig"></div>
-  <div class="heroes" id="heroes"></div>
-  <div id="botBox"><h2>Насколько силён бот</h2><div class="seg" id="diffs"></div><p class="note" id="diffTxt"></p></div>
+  <div class="top"><button id="setBack" data-t="back"></button><h2 id="setT"></h2></div>
+  <div id="picks"></div>
+  <div id="botBox"><h2 data-t="botPower"></h2><div class="seg" id="diffs"></div><p class="note" id="diffTxt"></p></div>
   <div id="netBox"></div>
-  <button class="hot" id="start" style="font-size:27px;min-height:56px">Начать матч</button>
+  <button class="hot big" id="start"></button>
  </section>
+ <section class="scr page" id="heroes">
+  <div class="top"><button id="hBack" data-t="back"></button><h2 id="hT"></h2></div>
+  <div id="hWrap">
+   <div id="hStage"><div id="hView" class="v3"></div><button id="hPrev" aria-label="Previous">‹</button><button id="hNext" aria-label="Next">›</button><p id="hHint" data-t="turnHint"></p></div>
+   <div id="hInfo"></div>
+  </div>
+  <button class="hot big" id="hPick"></button>
+  <div class="heroes" id="hGrid"></div>
+ </section>
+ <section class="scr page" id="rank">
+  <div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="rating"></h2><span id="rLive" class="live"></span></div>
+  <div id="rMe"></div><div id="rLeag"></div><ol id="rTop"></ol>
+ </section>
+ <section class="scr page" id="acc"><div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="account"></h2></div><div id="accBox"></div></section>
+ <section class="scr page" id="opts"><div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="settings"></h2></div><div id="optBox"></div></section>
  <section class="scr page" id="codex">
-  <div class="top"><button data-to="menu">Назад</button><h2>Справка</h2></div>
-  <p class="note">Разрушь цитадель врага раньше, чем он твою. Когда у одной стороны кончились бойцы, у другой есть 6 секунд на осаду. Три одинаковых бойца объединяются в одного со звездой: он почти вдвое крепче и бьёт почти вдвое сильнее.</p>
-  <div class="units" id="units"></div>
+  <div class="top"><button data-to="menu" data-t="back"></button><h2 data-t="guide"></h2></div>
+  <p class="note" data-t="guideD"></p><div class="seg tabs" id="cTabs"></div><div class="units" id="units"></div>
  </section>
  <section class="scr" id="game">
   <div id="hud">
-   <div class="pl"><img id="hi0" alt=""><div><span><em id="hn0" style="font-style:normal"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
-   <button id="mid" aria-label="Выйти в меню"><span id="rnd"></span><b>в меню</b></button>
-   <div class="pl foe"><img id="hi1" alt=""><div><span><em id="hn1" style="font-style:normal"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
+   <div class="pl"><img id="hi0" alt=""><div><span><em id="hn0"></em><b id="hp0"></b></span><div class="bar"><i id="hb0"></i></div></div></div>
+   <button id="mid"><span id="rnd"></span><b></b></button>
+   <div class="pl foe"><img id="hi1" alt=""><div><span><em id="hn1"></em><b id="hp1"></b></span><div class="bar"><i id="hb1"></i></div></div></div>
   </div>
-  <div id="stage"><canvas id="cv"></canvas><div id="ban" role="status"></div></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="call0" class="call"></div><div id="call1" class="call foe"></div><div id="toast" role="status"></div><div id="ban" role="status"></div></div>
   <div id="panel" class="prep">
    <div id="info"></div>
-   <div id="prep"><div id="shop"></div>
-    <div class="row"><span id="gold"></span><button id="tab">Постройки</button><button id="roll" aria-label="Обновить бойцов за 1 монету">Обновить<i class="coin" style="margin-left:6px"></i>1</button><button id="go" class="hot">В бой!</button></div></div>
+   <div id="prep"><div class="tac"><button id="ordB"></button><button id="frmB"></button></div><div id="shop"></div>
+    <div class="row"><span id="gold"></span><button id="tab"></button><button id="roll"></button><button id="go" class="hot"></button></div></div>
    <div id="fightp"><div id="spells"></div><div class="frow"><div id="cnt"></div><button id="spd"></button></div></div>
   </div>
  </section>
- <div id="hand"></div><div id="end"></div>
+ <div id="hand" class="over"></div><div id="end" class="over"></div><div id="sheet" class="over"></div>
 </div>
 <script>
 @@JS@@
